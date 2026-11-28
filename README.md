@@ -12,7 +12,7 @@ xcodegen generate
 open CapitalFlow.xcodeproj
 ```
 
-Pour installer sur iPhone, sélectionnez votre équipe dans Signing & Capabilities et réactivez la signature (`CODE_SIGNING_ALLOWED=YES`). L’archive `.app` produite par GitHub n’est pas signée et ne s’installe pas directement sur un iPhone. TestFlight et la distribution nécessitent les certificats Apple et une configuration dédiée ; aucun certificat n’est publié ici.
+Pour installer sur iPhone, sélectionnez votre équipe dans Signing & Capabilities et réactivez la signature (`CODE_SIGNING_ALLOWED=YES`). Activez l’App Group `group.fr.capitalflow.shared` pour les deux cibles et le conteneur CloudKit `iCloud.fr.capitalflow.app` pour l’application (ou adaptez ces identifiants à votre compte). Créez le type CloudKit `CapitalFlowBackup` avec les champs `payload` (Asset) et `updated` (Date), puis déployez son schéma en production pour une distribution. L’archive `.app` produite par GitHub n’est pas signée et ne s’installe pas directement sur un iPhone. TestFlight et la distribution nécessitent les certificats Apple et une configuration dédiée ; aucun certificat n’est publié ici.
 
 GitHub Actions génère le projet, compile pour iPhone et lance les tests sur simulateur. Les journaux, résultats XCTest et l’application non signée sont conservés comme artefacts.
 
@@ -29,7 +29,7 @@ GitHub Actions génère le projet, compile pour iPhone et lance les tests sur si
 
 ## Limites explicites de cette première version
 
-- La synchronisation iCloud automatique et l’extension WidgetKit ne sont pas encore implémentées. Une sauvegarde JSON peut être enregistrée dans iCloud Drive via le sélecteur iOS.
+- Les transferts CloudKit privés sont manuels, avec confirmation et remplacement complet, sans fusion ni synchronisation automatique multi-appareils. Le widget WidgetKit est fourni et ne partage le patrimoine qu’après activation explicite ; ces deux fonctions nécessitent des capacités Apple configurées et restent à valider sur appareil signé. Une sauvegarde JSON peut aussi être enregistrée dans iCloud Drive via le sélecteur iOS.
 - Le bilan est calculé automatiquement à l’ouverture de son écran pour le mois choisi ; il n’y a pas de génération PDF en arrière-plan ni de tâche serveur.
 - L’OCR extrait le texte ; le parseur conservateur reconnaît les lignes complètes `jj/mm/aaaa libellé montant signé`. Les relevés multi-colonnes complexes et les tickets sans date par ligne exigent correction du texte ou saisie manuelle. Le parseur ne prétend pas importer tous les formats bancaires. Vérifiez le document original et les signes des montants. Limites : 30 Mo, 100 pages ; traitement page par page. La rotation EXIF et une UI de recadrage photo ne sont pas encore prises en charge.
 - La détection de doublons utilise compte, date, montant, type et commerçant normalisé : deux achats réellement identiques le même jour peuvent être exclus. La saisie manuelle passe par la même protection. Il faut modifier le libellé commerçant pour distinguer ces cas après vérification.

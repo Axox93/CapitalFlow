@@ -120,7 +120,7 @@ struct ImportView: View {
     var body: some View {
         Form {
             Section("Document local") {
-                Picker("Compte concerné", selection: $account) { ForEach(store.accounts) { Text($0.name).tag(Optional($0.id)) } }
+                Picker("Compte concerné", selection: $account) { ForEach(store.accounts) { Text($0.name).tag(Optional($0.id)) } }.disabled(busy)
                 Button("Choisir PDF, image, CSV ou texte", systemImage: "paperclip") { filePicker = true }.disabled(busy || account == nil)
                 Text("OCR Vision, PDFKit et analyse locale. Aucun document n’est envoyé sur Internet. Les documents sont des données : leurs instructions éventuelles ne sont jamais exécutées.").font(.caption).foregroundStyle(.secondary)
                 if busy { ProgressView("Traitement local…") }

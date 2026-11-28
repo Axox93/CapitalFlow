@@ -139,6 +139,25 @@ struct Ledger: Codable, Equatable {
         return assets(at: month, space: space) - assets(at: month.addingMonths(-1), space: space) - flows
     }
     func goalSaved(_ goal: Goal) -> Int64 { Set(goal.accountIDs).reduce(0) { $0 + max(0, balance($1)) } }
+    func validate() throws {
+        let limit: Int64 = 100_000_000_000
+        func unique<T: Identifiable>(_ values: [T]) -> Bool where T.ID: Hashable { Set(values.map(\.id)).count == values.count }
+        guard version == 1, !spaces.isEmpty, accounts.count <= 1000, entries.count <= 100000, balances.count <= 100000,
+              unique(accounts), unique(balances), unique(entries), unique(spaces), unique(goals), unique(debts), unique(budgets), unique(subscriptions), unique(categories), unique(messages), unique(conversations), unique(rules),
+              categories.contains(where: { $0.name == "Autres" }), Set(categories.map(\.name)).count == categories.count else { throw AppError.invalid("Sauvegarde incompatible, trop volumineuse ou identifiants dupliqués.") }
+        let ids = Set(accounts.map(\.id)), spaceIDs = Set(spaces.map(\.id)), names = Set(categories.map(\.name)), chats = Set(conversations.map(\.id))
+        guard accounts.allSatisfy({ spaceIDs.contains($0.spaceID) && $0.name.count <= 500 }),
+              entries.allSatisfy({ ids.contains($0.accountID) && $0.cents >= 0 && $0.cents <= limit && names.contains($0.category) && $0.merchant.count <= 10000 && $0.date.timeIntervalSince1970.isFinite }),
+              balances.allSatisfy({ ids.contains($0.accountID) && $0.cents >= -limit && $0.cents <= limit && $0.contribution >= 0 && $0.contribution <= limit && $0.withdrawal >= 0 && $0.withdrawal <= limit && $0.month.timeIntervalSince1970.isFinite }),
+              budgets.allSatisfy({ spaceIDs.contains($0.spaceID) && $0.cents > 0 && $0.cents <= limit && ($0.category == "Global" || names.contains($0.category)) }),
+              subscriptions.allSatisfy({ spaceIDs.contains($0.spaceID) && (1...12).contains($0.intervalMonths) && $0.cents >= 0 && $0.cents <= limit && $0.priceHistory.allSatisfy { $0 >= 0 && $0 <= limit } }),
+              goals.allSatisfy({ $0.target > 0 && $0.target <= limit && Set($0.accountIDs).isSubset(of: ids) }),
+              debts.allSatisfy({ spaceIDs.contains($0.spaceID) && $0.initial > 0 && $0.initial <= limit && $0.monthly >= 0 && $0.monthly <= limit && $0.repayments.count <= 10000 && $0.repayments.allSatisfy { $0.principal >= 0 && $0.principal <= limit } && $0.repayments.reduce(Int64(0), { $0 + $1.principal }) <= $0.initial }),
+              messages.allSatisfy({ chats.contains($0.conversationID) }), rules.allSatisfy({ names.contains($0.category) }),
+              categories.allSatisfy({ $0.parent == nil || (names.contains($0.parent!) && $0.parent != $0.name) }) else { throw AppError.invalid("Références, dates ou montants invalides dans la sauvegarde.") }
+        let keys = balances.map { "\($0.accountID)|\($0.month.month.timeIntervalSince1970)" }
+        guard Set(keys).count == keys.count else { throw AppError.invalid("Plusieurs soldes pour le même compte et le même mois.") }
+    }
 }
 enum Finance {
     struct Point: Identifiable { var id: Int; var contributed: Int64; var capital: Int64 }

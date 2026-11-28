@@ -14,6 +14,8 @@ targets:
     type: application
     platform: iOS
     sources: [CapitalFlow]
+    dependencies:
+      - target: CapitalFlowWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: fr.capitalflow.app
@@ -23,6 +25,7 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         TARGETED_DEVICE_FAMILY: '1,2'
+        CODE_SIGN_ENTITLEMENTS: CapitalFlow/CapitalFlow.entitlements
     scheme:
       testTargets: [CapitalFlowTests]
   CapitalFlowTests:
@@ -34,3 +37,18 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+  CapitalFlowWidget:
+    type: app-extension
+    platform: iOS
+    sources: [CapitalFlowWidget]
+    info:
+      path: CapitalFlowWidget/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.capitalflow.app.widget
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_ENTITLEMENTS: CapitalFlowWidget/CapitalFlowWidget.entitlements
+        SKIP_INSTALL: YES

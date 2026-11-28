@@ -13,6 +13,7 @@ struct SettingsView: View {
     @AppStorage("reminderDay") private var day = 1
     @AppStorage("reminderHour") private var hour = 19
     @AppStorage("reminderEnabled") private var reminder = false
+    @AppStorage("widgetEnabled") private var widgetEnabled = false
     @State private var key = ""
     @State private var model = ""
     @State private var document: DataDocument?
@@ -23,6 +24,9 @@ struct SettingsView: View {
     @State private var deleting = false
     @State private var notice = ""
     @State private var exportType = UTType.json
+    @State private var cloudBusy = false
+    @State private var cloudUpload = false
+    @State private var cloudDelete = false
     private var selected: Engine { Engine(rawValue: engine) ?? .apple }
     var body: some View {
         @Bindable var store = store
@@ -54,12 +58,24 @@ struct SettingsView: View {
                 Button("Restaurer une sauvegarde JSON") { restoring = true }
                 Button("Exporter les transactions (CSV)") { document = DataDocument(data: ExportService.csv(store.ledger)); exportType = .commaSeparatedText; exporting = true }
                 Text("Les exports contiennent des données financières en clair : choisissez un emplacement privé. Aucune clé API n’est exportée. Le stockage SwiftData reste sur cet iPhone, protégé par iOS.").font(.caption)
-                Text("Synchronisation iCloud automatique et widget : non disponibles dans cette version. La sauvegarde JSON peut être enregistrée manuellement dans iCloud Drive.").font(.caption).foregroundStyle(.secondary)
                 Button("Supprimer toutes mes données", role: .destructive) { deleting = true }
+            }
+            Section("Widget facultatif") {
+                Toggle("Autoriser l’affichage du patrimoine sur le widget", isOn: $widgetEnabled).onChange(of: widgetEnabled) { _, value in WidgetSnapshot.publish(store.ledger, enabled: value && !store.demo, hidden: store.hidden) }
+                Text("Le widget affiche le patrimoine global. Le masquage des montants efface son aperçu partagé. L’App Group doit être activé dans le projet signé.").font(.caption)
+            }
+            Section("iCloud facultatif · transfert manuel") {
+                Text("Envoyez ou récupérez un instantané complet dans votre base CloudKit privée. Il remplace les données de destination, sans fusion automatique. Nécessite le conteneur iCloud et la signature Apple configurés dans Xcode.").font(.caption)
+                Button("Envoyer une sauvegarde vers iCloud") { cloudUpload = true }.disabled(cloudBusy || store.demo)
+                Button("Récupérer la sauvegarde iCloud") { Task { cloudBusy = true; defer { cloudBusy = false }; do { restoreData = try await CloudBackup.download(); confirmRestore = true } catch { notice = "iCloud : \(error.localizedDescription)" } } }.disabled(cloudBusy || store.demo)
+                Button("Supprimer la sauvegarde iCloud", role: .destructive) { cloudDelete = true }.disabled(cloudBusy)
+                if cloudBusy { ProgressView() }
             }
             if !notice.isEmpty { Section { Text(notice).font(.caption) } }
             Section { Text("CapitalFlow · iOS 26\nAucun serveur obligatoire. Les suggestions de l’assistant ne sont pas des garanties de résultat.").font(.caption).foregroundStyle(.secondary) }
         }.navigationTitle("Réglages").toolbar { ToolbarItem(placement: .confirmationAction) { Button("Terminer") { dismiss() } } }.onAppear { loadEngine() }
+            .confirmationDialog("Envoyer toutes les données financières et conversations vers votre iCloud privé et remplacer la sauvegarde distante ?", isPresented: $cloudUpload, titleVisibility: .visible) { Button("Autoriser cet envoi vers iCloud") { Task { cloudBusy = true; defer { cloudBusy = false }; do { try await CloudBackup.upload(store.backup()); notice = "Sauvegarde envoyée dans votre iCloud privé." } catch { notice = "iCloud : \(error.localizedDescription)" } } } }
+            .confirmationDialog("Supprimer définitivement la sauvegarde CapitalFlow de votre iCloud privé ?", isPresented: $cloudDelete, titleVisibility: .visible) { Button("Supprimer de iCloud", role: .destructive) { Task { cloudBusy = true; defer { cloudBusy = false }; do { try await CloudBackup.remove(); notice = "Sauvegarde iCloud supprimée." } catch { notice = error.localizedDescription } } } }
             .fileExporter(isPresented: $exporting, document: document, contentType: exportType, defaultFilename: exportType == .json ? "CapitalFlow-sauvegarde" : "CapitalFlow-transactions") { result in if case .failure(let e) = result { notice = e.localizedDescription } }
             .fileImporter(isPresented: $restoring, allowedContentTypes: [.json]) { result in do { let url = try result.get(); let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }; guard (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) <= 50_000_000 else { throw AppError.invalid("Sauvegarde limitée à 50 Mo.") }; restoreData = try Data(contentsOf: url); confirmRestore = true } catch { notice = error.localizedDescription } }
             .confirmationDialog("Remplacer les données actuelles par cette sauvegarde ?", isPresented: $confirmRestore, titleVisibility: .visible) { Button("Restaurer et remplacer", role: .destructive) { do { if let restoreData { try store.restore(restoreData); notice = "Sauvegarde restaurée." } } catch { notice = error.localizedDescription }; restoreData = nil } }

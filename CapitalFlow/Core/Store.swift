@@ -14,7 +14,7 @@ import Observation
     var spaceID: UUID?
     var error: String?
     var hidden = UserDefaults.standard.bool(forKey: "hideAmounts") {
-        didSet { UserDefaults.standard.set(hidden, forKey: "hideAmounts") }
+        didSet { UserDefaults.standard.set(hidden, forKey: "hideAmounts"); if !demo { WidgetSnapshot.publish(ledger, enabled: UserDefaults.standard.bool(forKey: "widgetEnabled"), hidden: hidden) } }
     }
     private let context: ModelContext
     private let record: LedgerRecord
@@ -42,7 +42,7 @@ import Observation
         do {
             try body(&ledger)
             if !demo { record.payload = try JSONEncoder().encode(ledger); try context.save() }
-            if !demo { let snapshot = ledger; Task { await Notifications.checkBudgets(snapshot) } }
+            if !demo { let snapshot = ledger; WidgetSnapshot.publish(snapshot, enabled: UserDefaults.standard.bool(forKey: "widgetEnabled"), hidden: hidden); Task { await Notifications.checkBudgets(snapshot) } }
             return true
         } catch {
             ledger = previous; context.rollback(); self.error = error.localizedDescription; return false
@@ -96,9 +96,7 @@ import Observation
     func backup() throws -> Data { try JSONEncoder().encode(ledger) }
     func restore(_ data: Data) throws {
         let decoded = try JSONDecoder().decode(Ledger.self, from: data)
-        guard decoded.version == 1, !decoded.spaces.isEmpty, Set(decoded.accounts.map(\.id)).count == decoded.accounts.count else { throw AppError.invalid("Sauvegarde incompatible.") }
-        let accountIDs = Set(decoded.accounts.map(\.id)), spaceIDs = Set(decoded.spaces.map(\.id))
-        guard decoded.accounts.allSatisfy({ spaceIDs.contains($0.spaceID) }), decoded.entries.allSatisfy({ accountIDs.contains($0.accountID) && $0.cents >= 0 && $0.cents <= 100_000_000_000 }), decoded.balances.allSatisfy({ accountIDs.contains($0.accountID) && abs($0.cents) <= 100_000_000_000 }) else { throw AppError.invalid("Références ou montants invalides dans la sauvegarde.") }
+        try decoded.validate()
         guard update({ $0 = decoded }) else { throw AppError.invalid(error ?? "Échec de restauration") }
         spaceID = nil
     }
