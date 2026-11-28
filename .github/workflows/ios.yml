@@ -10,7 +10,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ios:
-    runs-on: macos-26
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
@@ -24,6 +26,7 @@ jobs:
           set -o pipefail
           xcodebuild -project CapitalFlow.xcodeproj -scheme CapitalFlow -destination 'generic/platform=iOS' -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tee build.log
       - name: Choisir un simulateur iPhone disponible
+        timeout-minutes: 6
         run: |
           DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys,re; d=json.load(sys.stdin); keys=sorted((k for k in d["devices"] if "iOS" in k),key=lambda k:tuple(map(int,re.findall(r"\d+",k))),reverse=True); print(next(x["udid"] for k in keys for x in d["devices"][k] if "iPhone" in x["name"]))')
           echo "SIMULATOR_ID=$DEVICE" >> "$GITHUB_ENV"
