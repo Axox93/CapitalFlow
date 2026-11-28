@@ -1,0 +1,36 @@
+name: CapitalFlow
+options:
+  bundleIdPrefix: fr.capitalflow
+  deploymentTarget:
+    iOS: '26.0'
+settings:
+  base:
+    SWIFT_VERSION: '6.0'
+    SWIFT_STRICT_CONCURRENCY: complete
+    DEVELOPMENT_TEAM: ''
+    CODE_SIGNING_ALLOWED: NO
+targets:
+  CapitalFlow:
+    type: application
+    platform: iOS
+    sources: [CapitalFlow]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.capitalflow.app
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: CapitalFlow
+        INFOPLIST_KEY_NSFaceIDUsageDescription: Protéger l’accès à vos données financières.
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        TARGETED_DEVICE_FAMILY: '1,2'
+    scheme:
+      testTargets: [CapitalFlowTests]
+  CapitalFlowTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [CapitalFlowTests]
+    dependencies:
+      - target: CapitalFlow
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES

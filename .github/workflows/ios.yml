@@ -1,0 +1,42 @@
+name: iOS • compilation et tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier Xcode et générer le projet
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+      - name: Compiler pour iPhone sans signature
+        run: |
+          set -o pipefail
+          xcodebuild -project CapitalFlow.xcodeproj -scheme CapitalFlow -sdk iphoneos -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tee build.log
+      - name: Choisir un simulateur iPhone disponible
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for k,v in d["devices"].items() if "iOS" in k for x in v if "iPhone" in x["name"]))')
+          echo "SIMULATOR_ID=$DEVICE" >> "$GITHUB_ENV"
+      - name: Tester calculs, historique, imports et persistance
+        run: |
+          set -o pipefail
+          xcodebuild -project CapitalFlow.xcodeproj -scheme CapitalFlow -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -resultBundlePath TestResults.xcresult CODE_SIGNING_ALLOWED=NO test | tee tests.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: CapitalFlow-resultats
+          path: |
+            build.log
+            tests.log
+            TestResults.xcresult
+            build/Build/Products/Release-iphoneos/CapitalFlow.app
