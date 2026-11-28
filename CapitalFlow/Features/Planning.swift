@@ -105,7 +105,7 @@ struct BudgetsView: View {
                     store.update { data in if let i = data.budgets.firstIndex(where: { $0.category == category && $0.spaceID == space }) { data.budgets[i].cents = cents } else { data.budgets.append(Budget(category: category, cents: cents, spaceID: space)) } }; amount = ""
                 }.disabled((Money.parse(amount) ?? 0) <= 0)
             }
-            Button("Vérifier les alertes de budget") { Task { await Notifications.checkBudgets(store.ledger) } }
+            Button("Activer et vérifier les alertes de budget") { Task { do { try await Notifications.authorize(); await Notifications.checkBudgets(store.ledger) } catch { store.error = error.localizedDescription } } }
         }.navigationTitle("Budgets")
     }
 }

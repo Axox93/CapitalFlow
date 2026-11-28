@@ -49,7 +49,12 @@ struct RootView: View {
         }
         .preferredColorScheme(appearance == "auto" ? nil : appearance == "dark" ? .dark : .light)
         .alert("Une opération a échoué", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) { Button("OK") { store.error = nil } } message: { Text(store.error ?? "") }
-        .task { if faceID { await unlock() } }
+        .task {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--demo-screenshot") { store.setDemo(true) }
+            #endif
+            if faceID { await unlock() }
+        }
         .onChange(of: scenePhase) { _, phase in if phase != .active { unlocked = false } else if faceID { Task { await unlock() } } }
         .onChange(of: faceID) { _, enabled in if enabled { unlocked = false; Task { await unlock() } } }
     }

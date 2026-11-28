@@ -73,7 +73,7 @@ struct AssistantView: View {
         let history = store.ledger.messages.filter { $0.conversationID == conversation }.suffix(4).map { "\($0.isUser ? "Utilisateur" : "Assistant") : \($0.text.prefix(600))" }.joined(separator: "\n")
         let answer: String
         do {
-            if engine.external { answer = try await ExternalAI.respond(engine: engine, prompt: "\(facts)\nConversation : \(history)\nQuestion : \(question)") }
+            if engine.external { answer = try await ExternalAI.respond(engine: engine, prompt: "\(facts)\nQuestion : \(question)") }
             else if engine == .apple && LocalAI.available { answer = try await LocalAI.explain(question: "\(history)\n\(question)", facts: facts) }
             else { answer = "Mode sans IA : voici le bilan calculé de vos données. Activez Apple Intelligence sur un appareil compatible pour une réponse conversationnelle.\n\n\(facts)" }
         } catch { answer = "Le moteur n’a pas pu répondre : \(error.localizedDescription)\n\nBilan local disponible :\n\(facts)" }

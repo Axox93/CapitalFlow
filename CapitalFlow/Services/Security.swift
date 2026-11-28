@@ -21,6 +21,9 @@ enum Keychain {
     }
 }
 enum Notifications {
+    static func authorize() async throws {
+        guard try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) else { throw AppError.invalid("Notifications refusées. Autorisez-les dans Réglages iOS.") }
+    }
     static func reminder(day: Int, hour: Int, enabled: Bool) async throws {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: ["monthly-balances"])

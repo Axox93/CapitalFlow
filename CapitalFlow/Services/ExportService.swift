@@ -39,7 +39,7 @@ enum ExportService {
             page()
             for line in lines {
                 let ns = line as NSString
-                let rect = ns.boundingRect(with: CGSize(width: 515, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attributes, context: nil)
+                let rect = ns.boundingRect(with: CGSize(width: 515, height: CGFloat.greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attributes, context: nil)
                 if y + rect.height > 790 { page() }
                 ns.draw(in: CGRect(x: 40, y: y, width: 515, height: max(20, rect.height)), withAttributes: attributes)
                 y += max(20, rect.height) + 5
