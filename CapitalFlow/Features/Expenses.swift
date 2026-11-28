@@ -13,6 +13,8 @@ struct ExpensesView: View {
     @State private var adding = false
     @State private var importing = false
     @State private var selectedBar: Int?
+    @State private var selectedMonth: Date?
+    @State private var selectedAngle: Double?
     private var entries: [Entry] {
         store.ledger.transactions(month: month, space: store.spaceID).filter {
             (category == "Toutes" || $0.category == category) && (account == nil || $0.accountID == account) && (search.isEmpty || "\($0.merchant) \($0.label)".localizedStandardContains(search)) && $0.cents >= (Money.parse(minimum) ?? 0) && $0.cents <= (Money.parse(maximum) ?? Int64.max)
@@ -32,7 +34,10 @@ struct ExpensesView: View {
             }
             Section("Par catégorie · touchez pour filtrer") {
                 let grouped = Dictionary(grouping: store.ledger.transactions(month: month, space: store.spaceID).filter { $0.kind == .expense }, by: \.category).map { (name: $0.key, cents: $0.value.reduce(Int64(0)) { $0 + $1.cents }) }.sorted { $0.cents > $1.cents }
-                Chart(grouped, id: \.name) { item in SectorMark(angle: .value("Dépenses", Double(item.cents)), innerRadius: .ratio(0.62), angularInset: 2).foregroundStyle(by: .value("Catégorie", item.name)) }.frame(height: 210)
+                Chart(grouped, id: \.name) { item in SectorMark(angle: .value("Dépenses", Double(item.cents)), innerRadius: .ratio(0.62), angularInset: 2).foregroundStyle(by: .value("Catégorie", item.name)) }.chartAngleSelection(value: $selectedAngle).frame(height: 210).onChange(of: selectedAngle) { _, angle in
+                    guard let angle else { return }; var sum: Double = 0
+                    for item in grouped { sum += Double(item.cents); if angle <= sum { category = item.name; break } }
+                }
                 ForEach(grouped, id: \.name) { item in Button { category = item.name } label: { HStack { Text(item.name); Spacer(); Text(store.money(item.cents)); Image(systemName: "chevron.right") }.font(.subheadline) } }
             }
             Section("Dépenses par semaine") {
@@ -41,7 +46,8 @@ struct ExpensesView: View {
                 if let selectedBar, let w = weeks.first(where: { $0.week == selectedBar }) { Text("Semaine \(selectedBar) : \(store.money(w.cents))") }
             }
             Section("Six derniers mois") {
-                Chart(-5...0, id: \.self) { offset in let d = month.addingMonths(offset); BarMark(x: .value("Mois", d, unit: .month), y: .value("Dépenses", Double(store.ledger.totals(month: d, space: store.spaceID).expense) / 100)).foregroundStyle(Theme.green) }.frame(height: 160).chartYAxis(store.hidden ? .hidden : .automatic)
+                Chart(-5...0, id: \.self) { offset in let d = month.addingMonths(offset); BarMark(x: .value("Mois", d, unit: .month), y: .value("Dépenses", Double(store.ledger.totals(month: d, space: store.spaceID).expense) / 100)).foregroundStyle(Theme.green) }.chartXSelection(value: $selectedMonth).frame(height: 160).chartYAxis(store.hidden ? .hidden : .automatic)
+                if let selectedMonth { Text("\(selectedMonth.monthLabel) : \(store.money(store.ledger.totals(month: selectedMonth, space: store.spaceID).expense))").font(.caption) }
             }
             Section("Dépenses fixes et variables") {
                 let expenses = store.ledger.transactions(month: month, space: store.spaceID).filter { $0.kind == .expense }

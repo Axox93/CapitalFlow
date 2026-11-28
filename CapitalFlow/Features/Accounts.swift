@@ -76,7 +76,14 @@ struct AccountDetail: View {
         if let a = store.ledger.accounts.first(where: { $0.id == id }) {
             List {
                 Section { AccountRow(account: a); Text(a.type.rawValue); Toggle("Archivé", isOn: Binding(get: { a.archived }, set: { value in var copy = a; copy.archived = value; store.upsert(copy) })) }
-                Section("Évolution") { HistoryChart(points: store.ledger.balances.filter { $0.accountID == id }.sorted { $0.month < $1.month }.map { ($0.month, $0.cents) }) }
+                Section("Évolution") {
+                    HistoryChart(points: store.ledger.balances.filter { $0.accountID == id }.sorted { $0.month < $1.month }.map { ($0.month, $0.cents) })
+                    let current = store.ledger.balance(id), old = store.ledger.balance(id, at: Date().addingMonths(-1))
+                    LabeledContent("Variation mensuelle", value: store.money(current - old))
+                    LabeledContent("Variation relative", value: store.hidden ? "•• %" : Money.percent(current - old, over: old))
+                    let snapshot = store.ledger.balances.first { $0.accountID == id && $0.month.month == Date().month }
+                    LabeledContent("Performance hors apports/retraits", value: store.money(current - old - (snapshot?.contribution ?? 0) + (snapshot?.withdrawal ?? 0)))
+                }
                 Section("Historique des soldes") { ForEach(store.ledger.balances.filter { $0.accountID == id }.sorted { $0.month > $1.month }) { b in VStack(alignment: .leading) { HStack { Text(b.month.monthLabel); Spacer(); Text(store.money(b.cents)).bold() }; Text("Versements : \(store.money(b.contribution)) · Retraits : \(store.money(b.withdrawal))").font(.caption).foregroundStyle(.secondary) } } }
                 Section("Transactions") { ForEach(store.ledger.entries.filter { $0.accountID == id }.sorted { $0.date > $1.date }) { TransactionRow(entry: $0) } }
                 Button("Modifier") { edit = true }

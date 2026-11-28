@@ -159,7 +159,7 @@ struct ReportView: View {
         Canvas {
             MonthPicker(month: $month)
             Card { Text(store.hidden ? "Affichez les montants pour consulter le bilan détaillé." : report).font(.subheadline).textSelection(.enabled) }
-            if !analysis.isEmpty { Card { Text(analysis) } }
+            if !analysis.isEmpty { Card { Text(store.hidden ? "Analyse masquée." : analysis) } }
             Button("Analyse Apple Intelligence") { Task { busy = true; defer { busy = false }; do { analysis = try await LocalAI.explain(question: "Analyse ce bilan mensuel et propose des pistes d’économie sans inventer de chiffres.", facts: report) } catch { analysis = error.localizedDescription } } }.disabled(!LocalAI.available || busy)
             if busy { ProgressView() }
             Button("Exporter le bilan en PDF", systemImage: "square.and.arrow.up") { document = DataDocument(data: ExportService.pdf(text: report + "\n\n" + analysis)); exporting = true }.buttonStyle(.borderedProminent)

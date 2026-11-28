@@ -54,7 +54,7 @@ struct AssistantView: View {
                             ForEach(["Combien ai-je dépensé au restaurant ce mois-ci ?", "Compare mes dépenses des six derniers mois.", "Pourquoi ai-je moins épargné ce mois-ci ?"], id: \.self) { suggestion in Button(suggestion) { text = suggestion }.buttonStyle(.bordered).padding(.horizontal) }
                         }
                         ForEach(store.ledger.messages.filter { $0.conversationID == conversation }.sorted { $0.date < $1.date }) { m in
-                            HStack { if m.isUser { Spacer(minLength: 30) }; Text(m.text).textSelection(.enabled).padding(14).background(m.isUser ? Theme.green.opacity(0.16) : Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18)); if !m.isUser { Spacer(minLength: 20) } }.id(m.id)
+                            HStack { if m.isUser { Spacer(minLength: 30) }; Text(store.hidden ? "Contenu masqué · réactivez l’affichage depuis l’accueil." : m.text).textSelection(.enabled).padding(14).background(m.isUser ? Theme.green.opacity(0.16) : Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18)); if !m.isUser { Spacer(minLength: 20) } }.id(m.id)
                         }
                         if busy { ProgressView("Analyse locale ou réponse du moteur…") }
                     }.padding()

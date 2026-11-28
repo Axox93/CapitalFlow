@@ -10,7 +10,8 @@ import LocalAuthentication
         do {
             let config = ModelConfiguration(cloudKitDatabase: .none)
             let c = try ModelContainer(for: LedgerRecord.self, configurations: config)
-            container = c; store = try Store(context: c.mainContext); startupError = nil
+            let loadedStore = try Store(context: c.mainContext)
+            container = c; store = loadedStore; startupError = nil
         } catch { container = nil; store = nil; startupError = error.localizedDescription }
     }
     var body: some Scene {

@@ -33,6 +33,24 @@ final class CapitalFlowTests: XCTestCase {
     func testIncompleteStatementNeverInventsTransaction() {
         XCTAssertTrue(ImportService.statement("Restaurant 12,50\n01/11/2026 Montant inconnu", account: UUID(), ledger: Ledger()).isEmpty)
     }
+    @MainActor func testPDFRoundTripExtraction() throws {
+        let text = "01/11/2026 Supermarche -42,50"
+        let pdf = ExportService.pdf(text: text)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).pdf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try pdf.write(to: url)
+        let extracted = try ImportService.text(from: url)
+        XCTAssertTrue(extracted.contains("Supermarche"))
+        let rows = ImportService.statement(extracted, account: UUID(), ledger: Ledger())
+        XCTAssertEqual(rows.count, 1); XCTAssertEqual(rows.first?.entry.cents, 4250)
+    }
+    func testMalformedBackupCannotOverflowOrDivideByZero() throws {
+        var data = Ledger(); let a = Account(name: "Test", spaceID: data.spaces[0].id); data.accounts = [a]
+        data.balances = [Balance(accountID: a.id, month: Date(), cents: Int64.min)]
+        XCTAssertThrowsError(try data.validate())
+        data.balances = []; data.subscriptions = [Subscription(name: "Bad", cents: 100, intervalMonths: 0, next: Date(), spaceID: data.spaces[0].id)]
+        XCTAssertThrowsError(try data.validate())
+    }
     func testContributionIsExcludedFromPerformance() {
         var data = Ledger(); let a = Account(name: "PEA", created: Date().addingMonths(-2), spaceID: data.spaces[0].id); data.accounts = [a]
         data.balances = [Balance(accountID: a.id, month: Date().addingMonths(-1).month, cents: 100000), Balance(accountID: a.id, month: Date().month, cents: 115000, contribution: 10000)]
