@@ -16,7 +16,7 @@ enum Money {
     static func input(_ cents: Int64) -> String { NSDecimalNumber(decimal: Decimal(cents) / 100).stringValue }
     static func percent(_ change: Int64, over base: Int64) -> String {
         guard base != 0 else { return "—" }
-        return (Double(change) / Double(abs(base))).formatted(.percent.precision(.fractionLength(1)))
+        return (Double(change) / Double(abs(base))).formatted(.percent.precision(.fractionLength(1)).locale(Locale(identifier: "fr_FR")))
     }
 }
 

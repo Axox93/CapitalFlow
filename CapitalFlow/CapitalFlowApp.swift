@@ -8,7 +8,10 @@ import LocalAuthentication
     private let startupError: String?
     init() {
         do {
-            let config = ModelConfiguration(cloudKitDatabase: .none)
+            let directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: directory.path)
+            let config = ModelConfiguration(url: directory.appendingPathComponent("default.store"), cloudKitDatabase: .none)
             let c = try ModelContainer(for: LedgerRecord.self, configurations: config)
             let loadedStore = try Store(context: c.mainContext)
             container = c; store = loadedStore; startupError = nil

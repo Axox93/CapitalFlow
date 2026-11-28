@@ -25,7 +25,7 @@ struct CapitalWidgetView: View {
                 Text((Decimal(cents) / 100).formatted(.currency(code: "EUR").locale(Locale(identifier: "fr_FR")))).font(.title2.bold()).minimumScaleFactor(0.5).privacySensitive()
                 if let date = entry.updated { Text(date, style: .date).font(.caption2).foregroundStyle(.secondary) }
             } else { Text("Ouvrez les réglages pour autoriser le widget.").font(.caption) }
-        }.containerBackground(for: .widget) { Color(uiColor: .systemBackground) }.widgetURL(URL(string: "capitalflow://accueil"))
+        }.containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
     }
 }
 @main struct CapitalFlowWidget: Widget {
