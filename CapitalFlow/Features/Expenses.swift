@@ -132,7 +132,12 @@ struct ImportView: View {
                 if busy { ProgressView("Traitement local…") }
                 Text(notice).font(.caption)
             }
-            Section("Texte extrait · corrigez si nécessaire") { TextEditor(text: $source).frame(minHeight: 170); Toggle("Format CSV (date;libelle;montant;type;categorie)", isOn: $isCSV); Button("Préparer l’aperçu") { prepare() }.disabled(source.isEmpty || busy || account == nil) }
+            Section("Texte extrait · corrigez si nécessaire") {
+                TextEditor(text: $source).frame(minHeight: 170).disabled(busy)
+                Toggle("Format CSV (date;libelle;montant;type;categorie)", isOn: $isCSV).disabled(busy)
+                Button("Préparer l’aperçu avec les règles") { prepare() }.disabled(source.isEmpty || busy || account == nil)
+                Button("Extraire avec Apple Intelligence (local)") { Task { await extract() } }.disabled(source.isEmpty || busy || account == nil || !LocalAI.available)
+            }
             Section("Aperçu (\(candidates.count))") {
                 ForEach($candidates) { $c in
                     VStack(alignment: .leading) {
@@ -170,5 +175,31 @@ struct ImportView: View {
         for i in candidates.indices where !candidates[i].duplicate {
             do { let suggestion = try await LocalAI.category(merchant: candidates[i].entry.merchant, categories: store.ledger.categories.map(\.name)); if store.ledger.categories.contains(where: { $0.name == suggestion.category }) { candidates[i].entry.category = suggestion.category }; candidates[i].needsReview = suggestion.uncertain } catch { notice = "IA indisponible : \(error.localizedDescription). La validation manuelle reste disponible."; break }
         }
+    }
+    private func extract() async {
+        guard let account else { return }
+        busy = true; reviewed = false; defer { busy = false }
+        let original = source
+        // Overlap preserves transactions split at a batch boundary. Duplicates are removed afterwards.
+        let lines = original.components(separatedBy: .newlines)
+        var batches: [String] = []; var current: [String] = []; var length = 0
+        for line in lines {
+            if length + line.count > 7000 && !current.isEmpty {
+                batches.append(current.joined(separator: "\n")); current = Array(current.suffix(3)); length = current.reduce(0) { $0 + $1.count + 1 }
+            }
+            current.append(line); length += line.count + 1
+        }
+        if !current.isEmpty { batches.append(current.joined(separator: "\n")) }
+        var result: [ImportCandidate] = []; var rejected = 0
+        do {
+            for (i, batch) in batches.enumerated() {
+                notice = "Analyse locale du lot \(i + 1) / \(batches.count)…"
+                let extracted = try await LocalAI.extract(batch)
+                let verified = LocalAI.verified(extracted, source: original, account: account, ledger: store.ledger)
+                rejected += extracted.count - verified.count; result.append(contentsOf: verified)
+            }
+            candidates = ImportService.markDuplicates(result, existing: store.ledger.entries)
+            notice = "\(candidates.count) propositions. \(rejected) propositions sans preuve textuelle exacte écartées. Vérifiez avec le document original : l’IA peut omettre une opération ou confondre un sous-total, un signe ou une date. Rien n’est enregistré avant validation."
+        } catch { notice = "Analyse interrompue : \(error.localizedDescription). Utilisez les règles ou la saisie manuelle. Aucune proposition partielle n’a été ajoutée." }
     }
 }

@@ -25,12 +25,15 @@ jobs:
           xcodebuild -project CapitalFlow.xcodeproj -scheme CapitalFlow -destination 'generic/platform=iOS' -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tee build.log
       - name: Choisir un simulateur iPhone disponible
         run: |
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for k,v in d["devices"].items() if "iOS" in k for x in v if "iPhone" in x["name"]))')
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys,re; d=json.load(sys.stdin); keys=sorted((k for k in d["devices"] if "iOS" in k),key=lambda k:tuple(map(int,re.findall(r"\d+",k))),reverse=True); print(next(x["udid"] for k in keys for x in d["devices"][k] if "iPhone" in x["name"]))')
           echo "SIMULATOR_ID=$DEVICE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b
       - name: Tester calculs, historique, imports et persistance
+        timeout-minutes: 12
         run: |
           set -o pipefail
-          xcodebuild -project CapitalFlow.xcodeproj -scheme CapitalFlow -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -derivedDataPath build -resultBundlePath TestResults.xcresult CODE_SIGNING_ALLOWED=NO test | tee tests.log
+          xcodebuild -project CapitalFlow.xcodeproj -scheme CapitalFlow -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO -derivedDataPath build -resultBundlePath TestResults.xcresult CODE_SIGNING_ALLOWED=NO test | tee tests.log
       - name: Capturer l’accueil en mode démonstration
         run: |
           xcrun simctl bootstatus "$SIMULATOR_ID" -b

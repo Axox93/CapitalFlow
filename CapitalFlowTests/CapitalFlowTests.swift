@@ -33,7 +33,7 @@ final class CapitalFlowTests: XCTestCase {
     func testIncompleteStatementNeverInventsTransaction() {
         XCTAssertTrue(ImportService.statement("Restaurant 12,50\n01/11/2026 Montant inconnu", account: UUID(), ledger: Ledger()).isEmpty)
     }
-    @MainActor func testPDFRoundTripExtraction() throws {
+    @MainActor func testPDFRoundTripExtraction() async throws {
         let text = "01/11/2026 Supermarche -42,50"
         let pdf = ExportService.pdf(text: text)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).pdf")
@@ -51,12 +51,19 @@ final class CapitalFlowTests: XCTestCase {
         data.balances = []; data.subscriptions = [Subscription(name: "Bad", cents: 100, intervalMonths: 0, next: Date(), spaceID: data.spaces[0].id)]
         XCTAssertThrowsError(try data.validate())
     }
+    func testAIExtractionRequiresExactSourceEvidence() {
+        let source = "Supermarche\n01/11/2026\nTOTAL 42,50 €"
+        let valid = ExtractedTransaction(date: "01/11/2026", merchant: "Supermarche", amount: "42,50", source: source, kind: "Dépense")
+        let invented = ExtractedTransaction(date: "01/11/2026", merchant: "Supermarche", amount: "99,00", source: source, kind: "Dépense")
+        let candidates = LocalAI.verified([valid, invented], source: source, account: UUID(), ledger: Ledger())
+        XCTAssertEqual(candidates.count, 1); XCTAssertEqual(candidates.first?.entry.cents, 4250); XCTAssertTrue(candidates.first?.needsReview == true)
+    }
     func testContributionIsExcludedFromPerformance() {
         var data = Ledger(); let a = Account(name: "PEA", created: Date().addingMonths(-2), spaceID: data.spaces[0].id); data.accounts = [a]
         data.balances = [Balance(accountID: a.id, month: Date().addingMonths(-1).month, cents: 100000), Balance(accountID: a.id, month: Date().month, cents: 115000, contribution: 10000)]
         XCTAssertEqual(data.performance(month: Date()), 5000)
     }
-    @MainActor func testPersistenceHistoryAndRestore() throws {
+    @MainActor func testPersistenceHistoryAndRestore() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("CapitalFlow-\(UUID()).store")
         let config = ModelConfiguration(url: url, cloudKitDatabase: .none)
         let container = try ModelContainer(for: LedgerRecord.self, configurations: config)
@@ -73,7 +80,7 @@ final class CapitalFlowTests: XCTestCase {
         let backup = try store.backup(); store.update { $0 = Ledger() }; try store.restore(backup)
         XCTAssertEqual(store.ledger.accounts.first?.name, "Livret A")
     }
-    @MainActor func testDemoIsIsolatedAndDuplicateInsertionIsIdempotent() throws {
+    @MainActor func testDemoIsIsolatedAndDuplicateInsertionIsIdempotent() async throws {
         let container = try ModelContainer(for: LedgerRecord.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let store = try Store(context: ModelContext(container)); let original = store.ledger
         store.setDemo(true); XCTAssertFalse(store.ledger.accounts.isEmpty); store.setDemo(false); XCTAssertEqual(store.ledger, original)
