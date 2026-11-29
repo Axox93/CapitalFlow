@@ -3,7 +3,7 @@ import Foundation
 enum Money {
     static func parse(_ text: String) -> Int64? {
         let clean = text.replacingOccurrences(of: "€", with: "").replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{202f}", with: "").replacingOccurrences(of: "\u{00a0}", with: "").replacingOccurrences(of: ",", with: ".")
-        guard clean.range(of: #"^-?\d+(\.\d{1,2})?$"#, options: .regularExpression) != nil,
+        guard clean.range(of: #"^[+-]?\d+(\.\d{1,2})?$"#, options: .regularExpression) != nil,
               let value = Decimal(string: clean, locale: Locale(identifier: "en_US_POSIX")), abs(value) <= 1_000_000_000 else { return nil }
         return NSDecimalNumber(decimal: value * 100).int64Value
     }

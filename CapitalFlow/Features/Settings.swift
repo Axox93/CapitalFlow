@@ -4,10 +4,12 @@ import LocalAuthentication
 import UserNotifications
 
 struct SettingsView: View {
+    var initialEngine: Engine? = nil
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var appleStatus = AppleIntelligenceState.current()
+    @State private var appliedInitialEngine = false
     @AppStorage("appearance") private var appearance = "auto"
     @AppStorage("faceID") private var faceID = false
     @AppStorage("engine") private var engine = Engine.apple.rawValue
@@ -76,7 +78,10 @@ struct SettingsView: View {
             }
             if !notice.isEmpty { Section { Text(notice).font(.caption) } }
             Section { Text("CapitalFlow · iOS 26\nAucun serveur obligatoire. Les suggestions de l’assistant ne sont pas des garanties de résultat.").font(.caption).foregroundStyle(.secondary) }
-        }.navigationTitle("Réglages").presentationDragIndicator(.visible).scrollDismissesKeyboard(.interactively).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Terminer") { dismiss() } } }.onAppear { loadEngine(); appleStatus = .current() }.onChange(of: scenePhase) { _, phase in if phase == .active { appleStatus = .current() } }
+        }.navigationTitle("Réglages").presentationDragIndicator(.visible).scrollDismissesKeyboard(.interactively).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Terminer") { dismiss() } } }.onAppear {
+            if !appliedInitialEngine { if let initialEngine { engine = initialEngine.rawValue }; appliedInitialEngine = true }
+            loadEngine(); appleStatus = .current()
+        }.onChange(of: scenePhase) { _, phase in if phase == .active { appleStatus = .current() } }
             .confirmationDialog("Envoyer toutes les données financières et conversations vers votre iCloud privé et remplacer la sauvegarde distante ?", isPresented: $cloudUpload, titleVisibility: .visible) { Button("Autoriser cet envoi vers iCloud") { Task { cloudBusy = true; defer { cloudBusy = false }; do { try await CloudBackup.upload(store.backup()); notice = "Sauvegarde envoyée dans votre iCloud privé." } catch { notice = "iCloud : \(error.localizedDescription)" } } } }
             .confirmationDialog("Supprimer définitivement la sauvegarde CapitalFlow de votre iCloud privé ?", isPresented: $cloudDelete, titleVisibility: .visible) { Button("Supprimer de iCloud", role: .destructive) { Task { cloudBusy = true; defer { cloudBusy = false }; do { try await CloudBackup.remove(); notice = "Sauvegarde iCloud supprimée." } catch { notice = error.localizedDescription } } } }
             .fileExporter(isPresented: $exporting, document: document, contentType: exportType, defaultFilename: exportType == .json ? "CapitalFlow-sauvegarde" : "CapitalFlow-transactions") { result in if case .failure(let e) = result { notice = e.localizedDescription } }

@@ -75,7 +75,7 @@ enum ImportService {
     // Conservative fallback: only complete date + label + signed amount lines.
     // Ambiguous bank layouts and receipts remain editable source text, never invented entries.
     static func statement(_ text: String, account: UUID, ledger: Ledger) -> [ImportCandidate] {
-        let pattern = #"^\s*(\d{2}/\d{2}/\d{4}|\d{4}-\d{2}-\d{2})\s+(.+?)\s+(-?\d[\d \u00a0\u202f]*[,.]\d{2})\s*€?\s*$"#
+        let pattern = #"^\s*(\d{2}/\d{2}/\d{4}|\d{4}-\d{2}-\d{2})\s+(.+?)\s+([+-]?\d[\d \u00a0\u202f]*[,.]\d{2})\s*€?\s*$"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
         var entries: [ImportCandidate] = []
         for line in text.components(separatedBy: .newlines) {

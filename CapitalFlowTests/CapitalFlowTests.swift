@@ -7,6 +7,7 @@ final class CapitalFlowTests: XCTestCase {
         XCTAssertEqual(Money.parse("1 234,56 €"), 123456)
         XCTAssertEqual(Money.parse("0,10"), 10)
         XCTAssertEqual(Money.parse("-42.01"), -4201)
+        XCTAssertEqual(Money.parse("+42,50"), 4250)
         XCTAssertNil(Money.parse("NaN")); XCTAssertNil(Money.parse("1.005")); XCTAssertNil(Money.parse("9999999999999999999"))
     }
     func testProjectionWithoutInterest() {
@@ -32,6 +33,8 @@ final class CapitalFlowTests: XCTestCase {
     }
     func testIncompleteStatementNeverInventsTransaction() {
         XCTAssertTrue(ImportService.statement("Restaurant 12,50\n01/11/2026 Montant inconnu", account: UUID(), ledger: Ledger()).isEmpty)
+        let income = ImportService.statement("01/11/2026 Salaire +42,50", account: UUID(), ledger: Ledger())
+        XCTAssertEqual(income.first?.entry.kind, .income); XCTAssertEqual(income.first?.entry.cents, 4250)
     }
     @MainActor func testPDFRoundTripExtraction() async throws {
         let text = "01/11/2026 Supermarche -42,50"
@@ -155,5 +158,12 @@ final class CapitalFlowTests: XCTestCase {
         let plan = try ImportPlan(source: model.source, accountID: model.accountID!, engine: .rules)
         await model.extract(plan, ledger: storeData)
         XCTAssertEqual(model.candidates.count, 1); XCTAssertTrue(storeData.entries.isEmpty); XCTAssertFalse(model.reviewed)
+    }
+    @MainActor func testEditingDocumentInvalidatesPreviouslyApprovedPreview() {
+        let model = ImportViewModel(); model.accountID = UUID(); model.source = "01/11/2026 Magasin -42,50"
+        model.prepare(Ledger()); model.reviewed = true
+        XCTAssertEqual(model.candidates.count, 1)
+        model.source = "01/11/2026 Magasin -12,00"
+        XCTAssertTrue(model.candidates.isEmpty); XCTAssertFalse(model.reviewed)
     }
 }

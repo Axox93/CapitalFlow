@@ -75,7 +75,7 @@ struct ImportView: View {
                 Text(AppleIntelligenceState.current().description).font(.caption).foregroundStyle(.secondary)
             }
             if model.engine.external {
-                NavigationLink("Configurer la clé API et le modèle") { SettingsView() }
+                NavigationLink("Configurer la clé API et le modèle") { SettingsView(initialEngine: model.engine) }
                 Text("L’extraction externe est facultative. Le texte du document sera présenté avant tout envoi. Le PDF et l’image restent sur l’iPhone.").font(.caption).foregroundStyle(.secondary)
             }
             Button(model.engine.external ? "Préparer l’envoi à \(model.engine.rawValue)…" : model.engine == .rules ? "Extraire avec les règles" : "Extraire avec Apple Intelligence") { startExtraction() }

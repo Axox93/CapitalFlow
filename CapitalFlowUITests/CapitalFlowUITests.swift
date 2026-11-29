@@ -61,4 +61,20 @@ final class CapitalFlowUITests: XCTestCase {
         app.buttons["navigation.back"].tap()
         XCTAssertTrue(app.navigationBars["Réglages"].waitForExistence(timeout: 5))
     }
+    @MainActor func testDeepSeekRequiresKeyAndOpensItsConfiguration() async throws {
+        let app = launch()
+        app.tabBars.buttons["Dépenses"].tap(); app.buttons["Importer"].tap()
+        let source = app.textViews["import.source"]
+        reveal(source, in: app); source.tap(); source.typeText("01/11/2026 Magasin -42,50")
+        let picker = app.buttons["import.engine"]
+        reveal(picker, in: app); picker.tap(); app.buttons["DeepSeek"].tap()
+        let extract = app.buttons["import.extract"]
+        reveal(extract, in: app); extract.tap()
+        XCTAssertFalse(app.buttons["import.authorizeExternal"].exists)
+        let configure = app.buttons["Configurer la clé API et le modèle"]
+        reveal(configure, in: app); configure.tap()
+        let key = app.secureTextFields["Clé API (Keychain)"]
+        reveal(key, in: app); XCTAssertTrue(key.exists)
+        XCTAssertEqual(app.textFields["Identifiant du modèle"].value as? String, "deepseek-flash")
+    }
 }

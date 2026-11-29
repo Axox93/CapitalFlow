@@ -20,7 +20,9 @@ struct ImportPlan: Identifiable, Sendable {
 }
 
 @MainActor @Observable final class ImportViewModel {
-    var source = ""
+    var source = "" {
+        didSet { if source != oldValue { candidates = []; reviewed = false } }
+    }
     var filename = ""
     var accountID: UUID?
     var candidates: [ImportCandidate] = []
