@@ -106,7 +106,7 @@ struct BudgetsView: View {
                 }.disabled((Money.parse(amount) ?? 0) <= 0)
             }
             Button("Activer et vérifier les alertes de budget") { Task { do { try await Notifications.authorize(); await Notifications.checkBudgets(store.ledger) } catch { store.error = error.localizedDescription } } }
-        }.navigationTitle("Budgets")
+        }.navigationTitle("Budgets").iPhoneBackNavigation()
     }
 }
 struct SubscriptionsView: View {
@@ -135,7 +135,7 @@ struct SubscriptionsView: View {
                     store.update { data in if let i = data.subscriptions.firstIndex(where: { $0.name.normalized == name.normalized && $0.spaceID == space }) { data.subscriptions[i].cents = cents; data.subscriptions[i].priceHistory.append(cents); data.subscriptions[i].intervalMonths = frequency; data.subscriptions[i].next = next } else { data.subscriptions.append(Subscription(name: name, cents: cents, intervalMonths: frequency, next: next, spaceID: space, priceHistory: [cents])) } }; name = ""; amount = ""
                 }.disabled(name.isEmpty || (Money.parse(amount) ?? 0) <= 0)
             }
-        }.navigationTitle("Abonnements")
+        }.navigationTitle("Abonnements").iPhoneBackNavigation()
     }
     private func detect() {
         let grouped = Dictionary(grouping: store.ledger.entries.filter { $0.kind == .expense }, by: { "\($0.accountID)|\($0.merchant.normalized)" })
@@ -170,6 +170,6 @@ struct DebtsView: View {
                 }
             }
             Section("Ajouter un crédit") { TextField("Nom", text: $name); AmountField(title: "Capital initial (€)", text: $initial); AmountField(title: "Mensualité (€)", text: $monthly); DatePicker("Date de fin", selection: $end, displayedComponents: .date); Button("Ajouter") { guard let capital = Money.parse(initial), let payment = Money.parse(monthly), let space = store.spaceID ?? store.ledger.spaces.first?.id else { return }; store.update { $0.debts.append(Debt(name: name, initial: capital, monthly: payment, end: end, spaceID: space)) }; name = ""; initial = ""; monthly = "" }.disabled(name.isEmpty || (Money.parse(initial) ?? 0) <= 0 || (Money.parse(monthly) ?? -1) < 0) }
-        }.navigationTitle("Dettes et crédits")
+        }.navigationTitle("Dettes et crédits").iPhoneBackNavigation()
     }
 }

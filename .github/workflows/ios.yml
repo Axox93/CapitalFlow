@@ -25,6 +25,12 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project CapitalFlow.xcodeproj -scheme CapitalFlow -destination 'generic/platform=iOS' -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tee build.log
+      - name: Préparer l’IPA non signé
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/CapitalFlow.app Payload/
+          zip -qry CapitalFlow-unsigned.ipa Payload
+          shasum -a 256 CapitalFlow-unsigned.ipa > CapitalFlow-unsigned.ipa.sha256
       - name: Choisir un simulateur iPhone disponible
         timeout-minutes: 6
         run: |
@@ -33,7 +39,7 @@ jobs:
           xcrun simctl boot "$DEVICE" || true
           xcrun simctl bootstatus "$DEVICE" -b
       - name: Tester calculs, historique, imports et persistance
-        timeout-minutes: 12
+        timeout-minutes: 18
         run: |
           set -o pipefail
           xcodebuild -project CapitalFlow.xcodeproj -scheme CapitalFlow -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO -derivedDataPath build -resultBundlePath TestResults.xcresult CODE_SIGNING_ALLOWED=NO test | tee tests.log
@@ -42,7 +48,7 @@ jobs:
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
           xcrun simctl status_bar "$SIMULATOR_ID" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
           xcrun simctl install "$SIMULATOR_ID" build/Build/Products/Debug-iphonesimulator/CapitalFlow.app
-          xcrun simctl launch "$SIMULATOR_ID" fr.capitalflow.app --demo-screenshot
+          xcrun simctl launch --terminate-running-process "$SIMULATOR_ID" fr.capitalflow.app --demo-screenshot
           sleep 3
           xcrun simctl io "$SIMULATOR_ID" screenshot CapitalFlow-accueil.png
       - uses: actions/upload-artifact@v5
@@ -55,4 +61,6 @@ jobs:
             TestResults.xcresult
             CapitalFlow-accueil.png
             CapitalFlow.xcodeproj
+            CapitalFlow-unsigned.ipa
+            CapitalFlow-unsigned.ipa.sha256
             build/Build/Products/Release-iphoneos/CapitalFlow.app

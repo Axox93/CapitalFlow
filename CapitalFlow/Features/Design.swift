@@ -16,7 +16,7 @@ struct Card<Content: View>: View {
 }
 struct Canvas<Content: View>: View {
     @ViewBuilder var content: Content
-    var body: some View { ScrollView { VStack(spacing: 16) { content }.padding(16).padding(.bottom, 16) }.background(Color(uiColor: .systemGroupedBackground)) }
+    var body: some View { ScrollView { VStack(spacing: 16) { content }.padding(16).padding(.bottom, 16) }.scrollDismissesKeyboard(.interactively).background(Color(uiColor: .systemGroupedBackground)) }
 }
 struct Metric: View {
     var title: String; var value: String; var symbol: String

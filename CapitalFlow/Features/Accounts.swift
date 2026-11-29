@@ -88,7 +88,7 @@ struct AccountDetail: View {
                 Section("Transactions") { ForEach(store.ledger.entries.filter { $0.accountID == id }.sorted { $0.date > $1.date }) { TransactionRow(entry: $0) } }
                 Button("Modifier") { edit = true }
                 Button("Supprimer le compte et son historique", role: .destructive) { deleting = true }
-            }.navigationTitle(a.name).sheet(isPresented: $edit) { NavigationStack { AccountEditor(existing: a) } }.confirmationDialog("Suppression définitive du compte, des soldes et de ses transactions ?", isPresented: $deleting, titleVisibility: .visible) { Button("Supprimer", role: .destructive) { store.deleteAccount(id); if store.error == nil { dismiss() } } }
+            }.navigationTitle(a.name).iPhoneBackNavigation().sheet(isPresented: $edit) { NavigationStack { AccountEditor(existing: a) } }.confirmationDialog("Suppression définitive du compte, des soldes et de ses transactions ?", isPresented: $deleting, titleVisibility: .visible) { Button("Supprimer", role: .destructive) { store.deleteAccount(id); if store.error == nil { dismiss() } } }
         }
     }
 }
@@ -121,7 +121,7 @@ struct MonthlyView: View {
             Button("Enregistrer la mise à jour") {
                 store.saveBalances(store.accounts.map { Balance(accountID: $0.id, month: month.month, cents: Money.parse(amounts[$0.id] ?? "") ?? 0, contribution: Money.parse(contributions[$0.id] ?? "0") ?? 0, withdrawal: Money.parse(withdrawals[$0.id] ?? "0") ?? 0) }); saved = store.error == nil
             }.disabled(!valid || store.accounts.isEmpty || month.month > Date().month)
-        }.navigationTitle("Mise à jour mensuelle").navigationBarTitleDisplayMode(.inline).onAppear { load() }.onChange(of: month) { _, _ in load() }.alert("Soldes enregistrés", isPresented: $saved) { Button("Terminer") { dismiss() } } message: { Text("Les autres mois ont été conservés.") }
+        }.navigationTitle("Mise à jour mensuelle").navigationBarTitleDisplayMode(.inline).iPhoneBackNavigation().onAppear { load() }.onChange(of: month) { _, _ in load() }.alert("Soldes enregistrés", isPresented: $saved) { Button("Terminer") { dismiss() } } message: { Text("Les autres mois ont été conservés.") }
     }
     private func binding(_ values: Binding<[UUID: String]>, _ id: UUID) -> Binding<String> { Binding(get: { values.wrappedValue[id] ?? "" }, set: { values.wrappedValue[id] = $0 }) }
     private func load() {

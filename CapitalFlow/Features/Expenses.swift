@@ -98,7 +98,7 @@ struct EntryEditor: View {
             Toggle("Dépense fixe", isOn: $fixed); Toggle("Mémoriser cette catégorie pour ce commerçant", isOn: $learn)
             Text("Les virements internes sont exclus des revenus, dépenses et de l’épargne. Les soldes des comptes se mettent à jour dans l’écran mensuel.").font(.caption).foregroundStyle(.secondary)
             Button("Enregistrer") { save() }.disabled(merchant.trimmingCharacters(in: .whitespaces).isEmpty || account == nil || (Money.parse(amount) ?? -1) < 0)
-        }.navigationTitle(existing == nil ? "Nouvelle transaction" : "Modifier").toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }.onAppear {
+        }.navigationTitle(existing == nil ? "Nouvelle transaction" : "Modifier").iPhoneBackNavigation(enabled: existing != nil).presentationDragIndicator(.visible).scrollDismissesKeyboard(.interactively).toolbar { if existing == nil { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } } }.onAppear {
             account = existing?.accountID ?? store.accounts.first?.id
             if let e = existing { merchant = e.merchant; label = e.label; amount = Money.input(e.cents); date = e.date; category = e.category; kind = e.kind; fixed = e.fixed }
         }
@@ -112,94 +112,3 @@ struct EntryEditor: View {
     }
 }
 
-struct ImportView: View {
-    @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @State private var filePicker = false
-    @State private var source = ""
-    @State private var account: UUID?
-    @State private var candidates: [ImportCandidate] = []
-    @State private var busy = false
-    @State private var notice = ""
-    @State private var isCSV = false
-    @State private var reviewed = false
-    var body: some View {
-        Form {
-            Section("Document local") {
-                Picker("Compte concerné", selection: $account) { ForEach(store.accounts) { Text($0.name).tag(Optional($0.id)) } }.disabled(busy)
-                Button("Choisir PDF, image, CSV ou texte", systemImage: "paperclip") { filePicker = true }.disabled(busy || account == nil)
-                Text("OCR Vision, PDFKit et analyse locale. Aucun document n’est envoyé sur Internet. Les documents sont des données : leurs instructions éventuelles ne sont jamais exécutées.").font(.caption).foregroundStyle(.secondary)
-                if busy { ProgressView("Traitement local…") }
-                Text(notice).font(.caption)
-            }
-            Section("Texte extrait · corrigez si nécessaire") {
-                TextEditor(text: $source).frame(minHeight: 170).disabled(busy)
-                Toggle("Format CSV (date;libelle;montant;type;categorie)", isOn: $isCSV).disabled(busy)
-                Button("Préparer l’aperçu avec les règles") { prepare() }.disabled(source.isEmpty || busy || account == nil)
-                Button("Extraire avec Apple Intelligence (local)") { Task { await extract() } }.disabled(source.isEmpty || busy || account == nil || !LocalAI.available)
-            }
-            Section("Aperçu (\(candidates.count))") {
-                ForEach($candidates) { $c in
-                    VStack(alignment: .leading) {
-                        Toggle(isOn: $c.selected) { Text(c.entry.merchant).bold() }.disabled(c.duplicate)
-                        HStack { Text(c.entry.date.formatted(date: .numeric, time: .omitted)); Spacer(); Text(store.money(c.entry.cents)) }.font(.caption)
-                        Picker("Type", selection: $c.entry.kind) { ForEach(TransactionKind.allCases) { Text($0.rawValue).tag($0) } }
-                        Picker("Catégorie", selection: $c.entry.category) { ForEach(store.ledger.categories) { Text($0.name).tag($0.name) } }
-                        if c.duplicate { Label("Doublon exclu", systemImage: "doc.on.doc").foregroundStyle(.orange) }
-                        else if c.needsReview { Label("À vérifier : catégorie, signe et montant", systemImage: "exclamationmark.circle").foregroundStyle(.orange).font(.caption) }
-                    }
-                }
-            }
-            if !candidates.isEmpty {
-                Section {
-                    Button("Suggérer les catégories avec Apple Intelligence") { Task { await categorize() } }.disabled(busy || !LocalAI.available)
-                    Toggle("J’ai vérifié les dates, montants, types et catégories", isOn: $reviewed)
-                    Button("Valider \(candidates.filter { $0.selected && !$0.duplicate }.count) transactions") {
-                        let selected = candidates.filter { $0.selected && !$0.duplicate }.map(\.entry)
-                        let count = store.addEntries(selected)
-                        if store.error == nil { for e in selected { store.learn(merchant: e.merchant, category: e.category) }; notice = "\(count) transactions enregistrées."; candidates = []; reviewed = false }
-                    }.disabled(!reviewed || busy)
-                }
-            }
-        }.navigationTitle("Importer et vérifier").toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }.onAppear { account = store.accounts.first?.id }.onChange(of: account) { _, _ in candidates = []; reviewed = false }.fileImporter(isPresented: $filePicker, allowedContentTypes: [.pdf, .image, .commaSeparatedText, .plainText, .tabSeparatedText]) { result in
-            do { let url = try result.get(); busy = true; Task { @MainActor in defer { busy = false }; do { source = try ImportService.text(from: url); isCSV = ["csv", "tsv"].contains(url.pathExtension.lowercased()); prepare() } catch { notice = error.localizedDescription } } } catch { notice = error.localizedDescription }
-        }
-    }
-    private func prepare() {
-        guard let account else { return }; reviewed = false
-        do { candidates = isCSV ? try ImportService.csv(source, account: account, ledger: store.ledger) : ImportService.statement(source, account: account, ledger: store.ledger); notice = candidates.isEmpty ? "Aucune ligne complète reconnue. Pour un ticket ou un tableau ambigu, saisissez les transactions manuellement ou reformatez le texte : date libellé montant signé. Aucun montant n’est deviné." : "Vérifiez chaque ligne avant validation. Les lignes non reconnues ne figurent pas dans l’aperçu ; comparez avec le document." }
-        catch { notice = error.localizedDescription; candidates = [] }
-    }
-    private func categorize() async {
-        busy = true; defer { busy = false }
-        for i in candidates.indices where !candidates[i].duplicate {
-            do { let suggestion = try await LocalAI.category(merchant: candidates[i].entry.merchant, categories: store.ledger.categories.map(\.name)); if store.ledger.categories.contains(where: { $0.name == suggestion.category }) { candidates[i].entry.category = suggestion.category }; candidates[i].needsReview = suggestion.uncertain } catch { notice = "IA indisponible : \(error.localizedDescription). La validation manuelle reste disponible."; break }
-        }
-    }
-    private func extract() async {
-        guard let account else { return }
-        busy = true; reviewed = false; defer { busy = false }
-        let original = source
-        // Overlap preserves transactions split at a batch boundary. Duplicates are removed afterwards.
-        let lines = original.components(separatedBy: .newlines)
-        var batches: [String] = []; var current: [String] = []; var length = 0
-        for line in lines {
-            if length + line.count > 7000 && !current.isEmpty {
-                batches.append(current.joined(separator: "\n")); current = Array(current.suffix(3)); length = current.reduce(0) { $0 + $1.count + 1 }
-            }
-            current.append(line); length += line.count + 1
-        }
-        if !current.isEmpty { batches.append(current.joined(separator: "\n")) }
-        var result: [ImportCandidate] = []; var rejected = 0
-        do {
-            for (i, batch) in batches.enumerated() {
-                notice = "Analyse locale du lot \(i + 1) / \(batches.count)…"
-                let extracted = try await LocalAI.extract(batch)
-                let verified = LocalAI.verified(extracted, source: original, account: account, ledger: store.ledger)
-                rejected += extracted.count - verified.count; result.append(contentsOf: verified)
-            }
-            candidates = ImportService.markDuplicates(result, existing: store.ledger.entries)
-            notice = "\(candidates.count) propositions. \(rejected) propositions sans preuve textuelle exacte écartées. Vérifiez avec le document original : l’IA peut omettre une opération ou confondre un sous-total, un signe ou une date. Rien n’est enregistré avant validation."
-        } catch { notice = "Analyse interrompue : \(error.localizedDescription). Utilisez les règles ou la saisie manuelle. Aucune proposition partielle n’a été ajoutée." }
-    }
-}

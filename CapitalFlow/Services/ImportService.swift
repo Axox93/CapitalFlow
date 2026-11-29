@@ -3,6 +3,7 @@ import Vision
 import PDFKit
 import UIKit
 import FoundationModels
+import ImageIO
 
 struct ImportCandidate: Identifiable {
     var id = UUID()
@@ -65,34 +66,12 @@ enum ImportService {
         var known = Set(existing.map(\.fingerprint))
         return input.map { candidate in var c = candidate; c.duplicate = known.contains(c.entry.fingerprint); c.selected = !c.duplicate; known.insert(c.entry.fingerprint); return c }
     }
-    static func recognize(_ image: CGImage) throws -> String {
+    static func recognize(_ image: CGImage, orientation: CGImagePropertyOrientation = .up) throws -> String {
         let request = VNRecognizeTextRequest(); request.recognitionLevel = .accurate; request.recognitionLanguages = ["fr-FR", "en-US"]; request.usesLanguageCorrection = true
-        try VNImageRequestHandler(cgImage: image).perform([request])
+        try VNImageRequestHandler(cgImage: image, orientation: orientation).perform([request])
         return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     }
-    @MainActor static func text(from url: URL) throws -> String {
-        let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }
-        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        guard size <= 30_000_000 else { throw AppError.invalid("Document limité à 30 Mo. Divisez-le avant l’import.") }
-        if url.pathExtension.lowercased() == "pdf" {
-            guard let pdf = PDFDocument(url: url), !pdf.isLocked else { throw AppError.invalid("PDF illisible ou protégé.") }
-            guard pdf.pageCount <= 100 else { throw AppError.invalid("Maximum 100 pages par import.") }
-            var pages: [String] = []
-            for i in 0..<pdf.pageCount {
-                guard let page = pdf.page(at: i) else { continue }
-                if let text = page.string, text.trimmingCharacters(in: .whitespacesAndNewlines).count > 20 { pages.append(text) }
-                else if let image = page.thumbnail(of: CGSize(width: 1800, height: 2400), for: .mediaBox).cgImage { pages.append(try recognize(image)) }
-            }
-            return pages.joined(separator: "\n\n")
-        }
-        let data = try Data(contentsOf: url)
-        if ["csv", "tsv", "txt"].contains(url.pathExtension.lowercased()) {
-            guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) else { throw AppError.invalid("Encodage du texte non reconnu.") }
-            return text
-        }
-        guard let image = UIImage(data: data), let cg = image.cgImage else { throw AppError.invalid("Image non reconnue.") }
-        return try recognize(cg)
-    }
+    static func text(from url: URL) throws -> String { try DocumentReader.readSynchronously(url).text }
     // Conservative fallback: only complete date + label + signed amount lines.
     // Ambiguous bank layouts and receipts remain editable source text, never invented entries.
     static func statement(_ text: String, account: UUID, ledger: Ledger) -> [ImportCandidate] {
@@ -113,14 +92,14 @@ enum ImportService {
     @Guide(description: "Une catégorie exacte parmi la liste fournie, ou Autres si incertain") var category: String
     @Guide(description: "Vrai si une confirmation humaine est nécessaire") var uncertain: Bool
 }
-@Generable struct ExtractedTransaction {
+@Generable struct ExtractedTransaction: Codable, Sendable {
     @Guide(description: "Date copiée exactement du document, au format jj/mm/aaaa ou aaaa-mm-jj ; jamais une date déduite") var date: String
     @Guide(description: "Nom du commerçant ou libellé, copié exactement du document") var merchant: String
     @Guide(description: "Montant copié exactement du document, avec ses espaces et sa virgule ; ne jamais calculer ou compléter") var amount: String
     @Guide(description: "Extrait exact et continu du document contenant la date, le libellé et le montant, avec les sauts de ligne d’origine") var source: String
     @Guide(description: "Dépense, Revenu, Remboursement ou Virement interne. Pour un ticket de caisse : Dépense") var kind: String
 }
-@Generable struct ExtractedBatch { var transactions: [ExtractedTransaction] }
+@Generable struct ExtractedBatch: Codable, Sendable { var transactions: [ExtractedTransaction] }
 enum LocalAI {
     static var available: Bool { SystemLanguageModel.default.availability == .available }
     static func category(merchant: String, categories: [String]) async throws -> CategorySuggestion {

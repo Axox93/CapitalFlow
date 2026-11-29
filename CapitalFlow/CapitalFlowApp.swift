@@ -41,7 +41,7 @@ struct RootView: View {
                 Tab("Dépenses", systemImage: "chart.pie.fill") { NavigationStack { ExpensesView() } }
                 Tab("Assistant IA", systemImage: "sparkles") { NavigationStack { AssistantView() } }
                 Tab("Objectifs", systemImage: "target") { NavigationStack { GoalsView() } }
-            }.tint(Theme.green)
+            }.tint(Theme.green).accessibilityHidden(faceID && !unlocked).disabled(faceID && !unlocked)
             if faceID && !unlocked {
                 VStack(spacing: 24) {
                     Image(systemName: "lock.shield.fill").font(.system(size: 64)).foregroundStyle(Theme.green)

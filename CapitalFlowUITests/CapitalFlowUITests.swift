@@ -1,0 +1,64 @@
+import XCTest
+
+final class CapitalFlowUITests: XCTestCase {
+    override func setUpWithError() throws { continueAfterFailure = false }
+    @MainActor private func launch() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo-screenshot", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Comptes"].waitForExistence(timeout: 15))
+        return app
+    }
+    @MainActor private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<6 {
+            if element.exists && element.isHittable { return }
+            app.swipeUp()
+        }
+    }
+    @MainActor func testExplicitBackAndNativeEdgeSwipe() async throws {
+        let app = launch()
+        app.tabBars.buttons["Comptes"].tap()
+        app.staticTexts["Compte courant"].firstMatch.tap()
+        let back = app.buttons["navigation.back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5)); back.tap()
+        XCTAssertTrue(app.navigationBars["Comptes"].waitForExistence(timeout: 5))
+        app.staticTexts["Compte courant"].firstMatch.tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: end)
+        XCTAssertTrue(app.navigationBars["Comptes"].waitForExistence(timeout: 5))
+    }
+    @MainActor func testImportFilePickerCanBeOpenedAndCancelled() async throws {
+        let app = launch()
+        app.tabBars.buttons["Dépenses"].tap(); app.buttons["Importer"].tap()
+        let choose = app.buttons["import.chooseFile"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 5)); XCTAssertTrue(choose.isEnabled); choose.tap()
+        let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "Annuler"])).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.lifetime = .keepAlways; add(attachment)
+        cancel.tap(); XCTAssertTrue(choose.waitForExistence(timeout: 5))
+    }
+    @MainActor func testLocalRulesProducePreviewWithoutSaving() async throws {
+        let app = launch()
+        app.tabBars.buttons["Dépenses"].tap(); app.buttons["Importer"].tap()
+        let source = app.textViews["import.source"]
+        reveal(source, in: app); source.tap(); source.typeText("01/11/2026 Magasin -42,50")
+        let rules = app.buttons["Utiliser seulement les règles locales"]
+        reveal(rules, in: app); rules.tap()
+        let merchant = app.staticTexts["Magasin"]
+        reveal(merchant, in: app); XCTAssertTrue(merchant.waitForExistence(timeout: 5))
+        let validate = app.buttons["import.validate"]
+        reveal(validate, in: app); XCTAssertTrue(validate.exists); XCTAssertFalse(validate.isEnabled)
+    }
+    @MainActor func testAppleIntelligenceSetupIsAccessibleAndCanReturn() async throws {
+        let app = launch()
+        app.buttons["Réglages"].firstMatch.tap()
+        let setup = app.buttons["settings.appleIntelligence"]
+        reveal(setup, in: app); XCTAssertTrue(setup.exists); setup.tap()
+        XCTAssertTrue(app.buttons["ai.refresh"].waitForExistence(timeout: 5))
+        app.buttons["ai.refresh"].tap()
+        app.buttons["navigation.back"].tap()
+        XCTAssertTrue(app.navigationBars["Réglages"].waitForExistence(timeout: 5))
+    }
+}

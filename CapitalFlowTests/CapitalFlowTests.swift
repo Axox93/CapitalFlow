@@ -93,4 +93,67 @@ final class CapitalFlowTests: XCTestCase {
         data.goals = [Goal(name: "Maison", target: 20000, deadline: Date(), accountIDs: [a.id, a.id]), Goal(name: "Auto", target: 20000, deadline: Date(), accountIDs: [a.id])]
         XCTAssertEqual(data.assets(), 10000); XCTAssertEqual(data.goalSaved(data.goals[0]), 10000)
     }
+    func testPDFDetectedByContentWithoutPDFExtension() throws {
+        let data = Data("%PDF-1.7\ninvalid".utf8)
+        XCTAssertThrowsError(try DocumentReader.decode(data, filename: "releve.data"))
+    }
+    @MainActor func testProviderCopyWithGenericExtensionLoadsPDF() async throws {
+        let data = ExportService.pdf(text: "01/11/2026 Magasin -42,50")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).data")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try data.write(to: url)
+        let document = try await DocumentReader.read(url)
+        XCTAssertTrue(document.text.contains("Magasin")); XCTAssertFalse(document.isCSV)
+    }
+    func testCSVDetectedWithGenericProviderExtension() throws {
+        let data = Data("date;libelle;montant\r\n01/11/2026;Magasin;-42,50".utf8)
+        let document = try DocumentReader.decode(data, filename: "export.bin")
+        XCTAssertTrue(document.isCSV)
+        XCTAssertEqual(try ImportService.csv(document.text, account: UUID(), ledger: Ledger()).count, 1)
+        XCTAssertThrowsError(try DocumentReader.decode(Data([0, 1, 2, 3]), filename: "unknown.bin"))
+        XCTAssertThrowsError(try DocumentReader.decode(Data(), filename: "empty.csv"))
+    }
+    func testExternalJSONExtractionUsesSameSourceEvidence() throws {
+        let json = #"{"transactions":[{"date":"01/11/2026","merchant":"Magasin","amount":"-42,50","source":"01/11/2026 Magasin -42,50","kind":"Dépense"},{"date":"01/11/2026","merchant":"Magasin","amount":"-99,00","source":"01/11/2026 Magasin -99,00","kind":"Dépense"}]}"#
+        let extracted = try ExternalAI.decodeExtraction(json)
+        let verified = LocalAI.verified(extracted, source: "01/11/2026 Magasin -42,50", account: UUID(), ledger: Ledger())
+        XCTAssertEqual(verified.count, 1); XCTAssertEqual(verified[0].entry.cents, 4250)
+        XCTAssertThrowsError(try ExternalAI.decodeExtraction(#"{"transactions":[{"amount":42.5}]}"#))
+        XCTAssertThrowsError(try ExternalAI.content(from: Data(#"{"choices":[{"message":{"content":"{}"},"finish_reason":"length"}]}"#.utf8)))
+        XCTAssertThrowsError(try ExternalAI.content(from: Data(#"{"choices":[{"message":{"content":"   "},"finish_reason":"stop"}]}"#.utf8)))
+    }
+    func testDeepSeekJSONRequestIsTextOnly() throws {
+        let configuration = ExternalAI.Configuration(engine: .deepseek, endpoint: URL(string: Engine.deepseek.endpoint)!, model: "deepseek-flash", apiKey: "not-a-real-key")
+        let request = try ExternalAI.request(configuration: configuration, system: "JSON uniquement", prompt: "01/11/2026 Magasin -42,50", json: true)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+        XCTAssertEqual((body["response_format"] as? [String: String])?["type"], "json_object")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer not-a-real-key")
+        XCTAssertNil(body["files"]); XCTAssertNil(body["tools"])
+        let messages = try XCTUnwrap(body["messages"] as? [[String: String]])
+        XCTAssertEqual(messages.last?["content"], "01/11/2026 Magasin -42,50")
+    }
+    @MainActor func testImportPlanFreezesTextAndProviderBeforeConsent() throws {
+        let configuration = ExternalAI.Configuration(engine: .deepseek, endpoint: URL(string: Engine.deepseek.endpoint)!, model: "deepseek-flash", apiKey: "not-a-real-key")
+        var draft = "date\r\nmontant"
+        let plan = try ImportPlan(source: draft, accountID: UUID(), engine: .deepseek, configuration: configuration)
+        draft = "Texte modifié"
+        XCTAssertEqual(plan.text, "date\nmontant"); XCTAssertEqual(plan.configuration?.endpoint.host, "api.deepseek.com")
+        XCTAssertThrowsError(try ImportPlan(source: draft, accountID: UUID(), engine: .deepseek))
+    }
+    func testExtractionBatchesBoundedAndPreserveBoundaryContext() {
+        let text = (0..<100).map { "Ligne \($0) " + String(repeating: "x", count: 80) }.joined(separator: "\n")
+        let batches = ExtractionBatching.batches(text, limit: 1000)
+        XCTAssertGreaterThan(batches.count, 1)
+        XCTAssertTrue(batches.allSatisfy { $0.count <= 1000 })
+        for line in text.components(separatedBy: "\n") { XCTAssertTrue(batches.contains { $0.contains(line) }) }
+        let long = ExtractionBatching.batches(String(repeating: "a", count: 3000), limit: 1000)
+        XCTAssertEqual(long.count, 3); XCTAssertTrue(long.allSatisfy { $0.count <= 1000 })
+    }
+    @MainActor func testRulesProducePreviewWithoutChangingLedger() async throws {
+        let storeData = Ledger()
+        let model = ImportViewModel(); model.accountID = UUID(); model.source = "01/11/2026 Magasin -42,50"
+        let plan = try ImportPlan(source: model.source, accountID: model.accountID!, engine: .rules)
+        await model.extract(plan, ledger: storeData)
+        XCTAssertEqual(model.candidates.count, 1); XCTAssertTrue(storeData.entries.isEmpty); XCTAssertFalse(model.reviewed)
+    }
 }

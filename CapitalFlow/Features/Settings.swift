@@ -6,6 +6,8 @@ import UserNotifications
 struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var appleStatus = AppleIntelligenceState.current()
     @AppStorage("appearance") private var appearance = "auto"
     @AppStorage("faceID") private var faceID = false
     @AppStorage("engine") private var engine = Engine.apple.rawValue
@@ -39,13 +41,14 @@ struct SettingsView: View {
             }
             Section("Intelligence artificielle") {
                 Picker("Moteur", selection: $engine) { ForEach(Engine.allCases) { Text($0.rawValue).tag($0.rawValue) } }.onChange(of: engine) { _, _ in loadEngine() }
-                Text(LocalAI.available ? "Apple Intelligence est disponible sur cet appareil." : "Apple Intelligence indisponible : les règles locales et la saisie manuelle restent utilisables.").font(.caption)
+                Text(appleStatus.description).font(.caption)
+                NavigationLink("Activer ou configurer Apple Intelligence") { AppleIntelligenceSetupView() }.accessibilityIdentifier("settings.appleIntelligence")
                 if selected.external {
                     SecureField("Clé API (Keychain)", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
                     TextField("Identifiant du modèle", text: $model).textInputAutocapitalization(.never).autocorrectionDisabled()
                     if selected == .custom { TextField("URL HTTPS compatible OpenAI", text: $endpoint).textInputAutocapitalization(.never).autocorrectionDisabled() }
                     Button("Enregistrer les accès") { do { try Keychain.write(key, name: engine); UserDefaults.standard.set(model, forKey: "model-\(engine)"); notice = "Clé conservée dans le trousseau local." } catch { notice = error.localizedDescription } }
-                    Text("Chaque envoi exige votre autorisation dans l’assistant. Les fournisseurs externes peuvent être payants. Vérifiez leur politique de confidentialité.").font(.caption)
+                    Text("Cette clé permet la conversation et l’extraction des dépenses. Chaque envoi exige votre autorisation dans l’assistant ou l’écran d’import. Les fournisseurs externes peuvent être payants.").font(.caption)
                 }
             }
             Section("Organisation") { NavigationLink("Catégories et sous-catégories") { CategoriesView() }; NavigationLink("Espaces financiers") { SpacesView() } }
@@ -73,7 +76,7 @@ struct SettingsView: View {
             }
             if !notice.isEmpty { Section { Text(notice).font(.caption) } }
             Section { Text("CapitalFlow · iOS 26\nAucun serveur obligatoire. Les suggestions de l’assistant ne sont pas des garanties de résultat.").font(.caption).foregroundStyle(.secondary) }
-        }.navigationTitle("Réglages").toolbar { ToolbarItem(placement: .confirmationAction) { Button("Terminer") { dismiss() } } }.onAppear { loadEngine() }
+        }.navigationTitle("Réglages").presentationDragIndicator(.visible).scrollDismissesKeyboard(.interactively).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Terminer") { dismiss() } } }.onAppear { loadEngine(); appleStatus = .current() }.onChange(of: scenePhase) { _, phase in if phase == .active { appleStatus = .current() } }
             .confirmationDialog("Envoyer toutes les données financières et conversations vers votre iCloud privé et remplacer la sauvegarde distante ?", isPresented: $cloudUpload, titleVisibility: .visible) { Button("Autoriser cet envoi vers iCloud") { Task { cloudBusy = true; defer { cloudBusy = false }; do { try await CloudBackup.upload(store.backup()); notice = "Sauvegarde envoyée dans votre iCloud privé." } catch { notice = "iCloud : \(error.localizedDescription)" } } } }
             .confirmationDialog("Supprimer définitivement la sauvegarde CapitalFlow de votre iCloud privé ?", isPresented: $cloudDelete, titleVisibility: .visible) { Button("Supprimer de iCloud", role: .destructive) { Task { cloudBusy = true; defer { cloudBusy = false }; do { try await CloudBackup.remove(); notice = "Sauvegarde iCloud supprimée." } catch { notice = error.localizedDescription } } } }
             .fileExporter(isPresented: $exporting, document: document, contentType: exportType, defaultFilename: exportType == .json ? "CapitalFlow-sauvegarde" : "CapitalFlow-transactions") { result in if case .failure(let e) = result { notice = e.localizedDescription } }
@@ -88,7 +91,7 @@ struct SettingsView: View {
                 }
             } }
     }
-    private func loadEngine() { key = Keychain.read(engine); model = UserDefaults.standard.string(forKey: "model-\(engine)") ?? selected.model }
+    private func loadEngine() { key = Keychain.read(engine); model = selected.configuredModel }
 }
 
 struct CategoriesView: View {
@@ -122,7 +125,7 @@ struct CategoriesView: View {
                     }; name = ""; editing = nil; parent = "Aucune"
                 }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-        }.navigationTitle("Catégories")
+        }.navigationTitle("Catégories").iPhoneBackNavigation()
     }
     private func remove(_ c: Category) {
         store.update { data in
@@ -144,7 +147,7 @@ struct SpacesView: View {
             TextField("Nouvel espace financier", text: $name)
             Button("Créer l’espace") { if store.update({ $0.spaces.append(Space(name: name)) }) { name = "" } }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Text("Sélectionnez l’espace actif depuis l’accueil. Pour supprimer un espace, déplacez ou supprimez d’abord ses comptes et ses crédits.").font(.caption)
-        }.navigationTitle("Espaces financiers")
+        }.navigationTitle("Espaces financiers").iPhoneBackNavigation()
     }
 }
 struct ReportView: View {
@@ -163,6 +166,6 @@ struct ReportView: View {
             Button("Analyse Apple Intelligence") { Task { busy = true; defer { busy = false }; do { analysis = try await LocalAI.explain(question: "Analyse ce bilan mensuel et propose des pistes d’économie sans inventer de chiffres.", facts: report) } catch { analysis = error.localizedDescription } } }.disabled(!LocalAI.available || busy)
             if busy { ProgressView() }
             Button("Exporter le bilan en PDF", systemImage: "square.and.arrow.up") { document = DataDocument(data: ExportService.pdf(text: report + "\n\n" + analysis)); exporting = true }.buttonStyle(.borderedProminent)
-        }.navigationTitle("Bilan mensuel").onChange(of: month) { _, _ in analysis = "" }.fileExporter(isPresented: $exporting, document: document, contentType: .pdf, defaultFilename: "CapitalFlow-bilan") { if case .failure(let error) = $0 { store.error = error.localizedDescription } }
+        }.navigationTitle("Bilan mensuel").iPhoneBackNavigation().onChange(of: month) { _, _ in analysis = "" }.fileExporter(isPresented: $exporting, document: document, contentType: .pdf, defaultFilename: "CapitalFlow-bilan") { if case .failure(let error) = $0 { store.error = error.localizedDescription } }
     }
 }
