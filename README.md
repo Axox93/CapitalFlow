@@ -16,7 +16,15 @@ Pour installer sur iPhone, sélectionnez votre équipe dans Signing & Capabiliti
 
 GitHub Actions génère le projet, compile pour iPhone, prépare l’IPA non signé et lance les tests unitaires et les tests d’interface sur simulateur. Les journaux, résultats XCTest, captures et l’application sont conservés comme artefacts.
 
-## Nouveautés 1.1.0
+## Nouveautés 1.2.0
+
+- Validation d’un import et apprentissage des catégories dans une unique sauvegarde SwiftData. L’application n’effectue plus une sauvegarde et un rafraîchissement widget par commerçant. Les contrôles de l’aperçu utilisent des identifiants stables et ignorent les callbacks tardifs après son effacement ; une confirmation reste affichée après enregistrement au lieu de fermer l’écran.
+- Mémoire locale des commerçants : vos catégories confirmées sont réutilisées malgré les variantes de libellé, par exemple `CB CARREFOUR PARIS` et `CARREFOUR CITY LYON`, ou `ALIEXPRESS.COM`. Aucune catégorie n’est imposée par le nom de marque : elle vient de votre choix. Les règles ambiguës ne sont pas appliquées automatiquement. L’écran Réglages → Commerçants mémorisés permet de modifier ou d’oublier les associations.
+- Photos et captures sélectionnables directement dans la photothèque. Avec DeepSeek et `deepseek-flash`, le mode image transmet une copie JPEG orientée, limitée à 4 096 pixels et 8 Mo, après affichage et autorisation de l’image exacte. Le mode texte uniquement reste disponible. Modifier le texte OCR ne masque pas l’image : retouchez la capture avant sélection si nécessaire.
+- L’extraction image n’est pas une preuve d’exactitude. Les informations proposées sont signalées comme issues de la vision ; chaque opération exige une confirmation individuelle sur l’image, en plus de la validation finale. Une date complète absente n’est pas déduite : vous pouvez choisir explicitement une date de remplacement puis corriger la date de chaque ligne. Aucun enregistrement automatique d’une sortie du modèle.
+- Régression testée : validation réelle d’un import dans un stockage de test isolé, maintien de l’application ouverte, redémarrage puis réutilisation de la catégorie mémorisée. Le signalement de fermeture concernait un iPhone 17 Pro Max sous iOS 26.1 ; sans fichier de crash ni cet appareil connecté, les tests de simulateur ne constituent pas une reproduction de son crash exact.
+
+## Historique 1.1.0
 
 - Bouton Retour visible sur les écrans de détail, geste natif de retour depuis le bord gauche et indicateur de glissement des feuilles. Le clavier des écrans concernés se masque par glissement.
 - Sélection de fichiers sans filtrage restrictif des métadonnées Drive : le sélecteur importe une copie locale, puis l’application contrôle son contenu. Lecture coordonnée des fichiers, traitement hors du fil d’affichage et erreurs explicites ; PDF reconnu même sans extension `.pdf`, CSV générique reconnu par son en-tête, orientation EXIF des images prise en compte.
@@ -45,6 +53,7 @@ GitHub Actions génère le projet, compile pour iPhone, prépare l’IPA non sig
 - Le patrimoine net historique utilise la dette restante actuelle. Le capital remboursé est distinct des intérêts et doit être saisi explicitement. La projection n’inclut pas frais, impôts ou inflation.
 - Les objectifs peuvent partager des comptes : leurs progressions ne constituent pas des réserves indépendantes. Ils n’augmentent jamais le patrimoine.
 - Les échanges IA ne disposent d’aucun outil d’écriture : seules les suggestions de catégorie d’import sont appliquées à l’aperçu, validable ou annulable. L’assistant s’appuie sur un bilan local des six derniers mois ; les questions hors de ces agrégats peuvent nécessiter une consultation manuelle. Aucun moteur externe n’a été testé avec une clé réelle.
+- La preuve textuelle automatique concerne le mode texte. En analyse directe de photo, une transcription produite par DeepSeek n’est pas une preuve indépendante : chaque opération exige une confirmation individuelle sur l’image. Aucun appel Vision réel avec une clé DeepSeek n’est inclus dans les tests CI.
 - Pas de connexion bancaire automatique, d’ordres d’investissement, ni d’envoi automatique de documents. Les notifications de budget sont évaluées quand l’app enregistre des modifications ; aucun contrôle continu en arrière-plan.
 - Le stockage est protégé par le système iOS et son sandbox ; le verrouillage de l’interface ne constitue pas un chiffrement applicatif supplémentaire. Les exports sont en clair. Les clés sont `WhenUnlockedThisDeviceOnly` et exclues des sauvegardes JSON.
 

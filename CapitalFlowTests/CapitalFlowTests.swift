@@ -1,5 +1,6 @@
 import XCTest
 import SwiftData
+import UIKit
 @testable import CapitalFlow
 
 final class CapitalFlowTests: XCTestCase {
@@ -165,5 +166,97 @@ final class CapitalFlowTests: XCTestCase {
         XCTAssertEqual(model.candidates.count, 1)
         model.source = "01/11/2026 Magasin -12,00"
         XCTAssertTrue(model.candidates.isEmpty); XCTAssertFalse(model.reviewed)
+    }
+    func testMerchantMemoryRecognizesVariantsWithoutInventingCategories() {
+        var ledger = Ledger()
+        MerchantMemory.remember("Carrefour", category: "Courses", in: &ledger)
+        MerchantMemory.remember("AliExpress", category: "Shopping", in: &ledger)
+        XCTAssertEqual(MerchantMemory.category(for: "CB 3011 CARREFOUR MARKET PARIS 12345", in: ledger), "Courses")
+        XCTAssertEqual(MerchantMemory.category(for: "PAIEMENT ALIEXPRESS.COM 987654", in: ledger), "Shopping")
+        XCTAssertEqual(MerchantMemory.category(for: "CB ALI EXPRESS 1259", in: ledger), "Shopping")
+        XCTAssertNil(MerchantMemory.category(for: "Restaurant du Carrefour", in: ledger))
+        XCTAssertNil(MerchantMemory.category(for: "MALI EXPRESS", in: ledger))
+        XCTAssertNil(MerchantMemory.category(for: "Carrefour Voyages", in: ledger))
+        MerchantMemory.remember("Carrefour", category: "Shopping", in: &ledger)
+        XCTAssertEqual(ledger.rules.count, 2)
+        XCTAssertEqual(MerchantMemory.category(for: "CARREFOUR CITY LYON", in: ledger), "Shopping")
+    }
+    func testConflictingMerchantRulesDoNotGuess() {
+        var ledger = Ledger()
+        ledger.rules = [Rule(merchant: "CB Carrefour Paris", category: "Courses"), Rule(merchant: "CB Carrefour Lyon", category: "Shopping")]
+        XCTAssertNil(MerchantMemory.category(for: "CB Carrefour Marseille", in: ledger))
+    }
+    @MainActor func testBatchSaveAndMerchantLearningPersistTogether() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Import-\(UUID()).store")
+        let container = try ModelContainer(for: LedgerRecord.self, configurations: ModelConfiguration(url: url, cloudKitDatabase: .none))
+        let store = try Store(context: ModelContext(container))
+        let account = Account(name: "Courant", spaceID: store.ledger.spaces[0].id); store.upsert(account, opening: 0)
+        let entries = (0..<200).map { Entry(date: Date(), merchant: "CB CARREFOUR PARIS \($0)", label: "Achat", cents: Int64(100 + $0), accountID: account.id, category: "Courses", kind: .expense) }
+        XCTAssertEqual(store.commitImport(entries), 200)
+        XCTAssertEqual(store.ledger.rules.count, 1)
+        XCTAssertEqual(store.commitImport(entries), 0)
+        let reopened = try Store(context: ModelContext(container))
+        XCTAssertEqual(reopened.ledger.entries.count, 200)
+        XCTAssertEqual(MerchantMemory.category(for: "CB CARREFOUR LYON", in: reopened.ledger), "Courses")
+        let proposed = ImportService.statement("30/11/2026 CB CARREFOUR LYON -42,50", account: account.id, ledger: reopened.ledger)
+        XCTAssertEqual(proposed.first?.entry.category, "Courses")
+    }
+    @MainActor func testInvalidBatchDoesNotSaveEntriesOrRulesPartially() throws {
+        let c = try ModelContainer(for: LedgerRecord.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let store = try Store(context: ModelContext(c)); let account = Account(name: "Courant", spaceID: store.ledger.spaces[0].id); store.upsert(account, opening: 0)
+        let good = Entry(date: Date(), merchant: "Carrefour", label: "Test", cents: 100, accountID: account.id, category: "Courses", kind: .expense)
+        var bad = good; bad.id = UUID(); bad.accountID = UUID()
+        XCTAssertEqual(store.commitImport([good, bad]), 0)
+        XCTAssertTrue(store.ledger.entries.isEmpty); XCTAssertTrue(store.ledger.rules.isEmpty)
+    }
+    @MainActor func testLatePreviewBindingAfterSavingIsSafe() {
+        let model = ImportViewModel(); model.accountID = UUID(); model.source = "30/11/2026 Magasin -42,50"; model.prepare(Ledger())
+        let candidate = model.candidates[0]
+        model.candidates = []
+        model.setCandidateValue(candidate.id, \.selected, value: false)
+        XCTAssertTrue(model.candidates.isEmpty)
+        XCTAssertEqual(model.candidateValue(candidate.id, \.entry.category, fallback: "Autres"), "Autres")
+    }
+    @MainActor private func fixturePhoto() throws -> PreparedPhoto {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1100, height: 300))
+        let image = renderer.image { context in
+            UIColor.white.setFill(); context.cgContext.fill(CGRect(x: 0, y: 0, width: 1100, height: 300))
+            ("30/11/2026 CARREFOUR -42,50" as NSString).draw(at: CGPoint(x: 30, y: 70), withAttributes: [.font: UIFont.systemFont(ofSize: 40), .foregroundColor: UIColor.black])
+        }
+        return try PreparedPhoto.prepare(XCTUnwrap(image.pngData()))
+    }
+    @MainActor func testVisionRequestIncludesOnlyApprovedImageAndText() throws {
+        let photo = try fixturePhoto()
+        let config = ExternalAI.Configuration(engine: .deepseek, endpoint: URL(string: Engine.deepseek.endpoint)!, model: "deepseek-flash", apiKey: "not-a-real-key")
+        let request = try ExternalAI.request(configuration: config, system: "JSON", prompt: "Texte approuvé", json: true, photo: photo)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+        let messages = try XCTUnwrap(object["messages"] as? [[String: Any]])
+        let parts = try XCTUnwrap(messages.last?["content"] as? [[String: Any]])
+        XCTAssertEqual(parts[0]["text"] as? String, "Texte approuvé")
+        let image = try XCTUnwrap(parts[1]["image_url"] as? [String: String])
+        XCTAssertEqual(image["url"], "data:image/jpeg;base64," + photo.jpegData.base64EncodedString())
+        let plan = try ImportPlan(source: "", accountID: UUID(), engine: .deepseek, configuration: config, photo: photo)
+        XCTAssertEqual(plan.photo, photo)
+        XCTAssertThrowsError(try ImportPlan(source: "Texte", accountID: UUID(), engine: .apple, photo: photo))
+    }
+    @MainActor func testPhotoCandidatesRequireIndividualHumanConfirmation() throws {
+        let model = ImportViewModel()
+        let item = ExtractedTransaction(date: "30/11/2026", merchant: "CARREFOUR", amount: "-42,50", source: "30/11/2026 CARREFOUR -42,50", kind: "Dépense")
+        model.candidates = PhotoExtraction.candidates([item], ocr: "", account: UUID(), ledger: Ledger())
+        model.reviewed = true
+        XCTAssertEqual(model.candidates.count, 1); XCTAssertFalse(model.canValidate)
+        model.setCandidateValue(model.candidates[0].id, \.imageConfirmed, value: true); model.reviewed = true
+        XCTAssertTrue(model.canValidate)
+        let missing = ExtractedTransaction(date: "", merchant: "CARREFOUR", amount: "-42,50", source: "CARREFOUR -42,50", kind: "Dépense")
+        XCTAssertTrue(PhotoExtraction.candidates([missing], ocr: "", account: UUID(), ledger: Ledger()).isEmpty)
+        XCTAssertEqual(PhotoExtraction.candidates([missing], ocr: "", account: UUID(), ledger: Ledger(), fallbackDate: Date()).count, 1)
+    }
+    @MainActor func testPhotoCanLoadWithoutAnyOCRText() throws {
+        let blank = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 100)).image { context in UIColor.white.setFill(); context.cgContext.fill(CGRect(x: 0, y: 0, width: 100, height: 100)) }
+        let photo = try PreparedPhoto.prepare(XCTUnwrap(blank.pngData()))
+        let document = try DocumentReader.decode(photo.jpegData, filename: "capture.jpg")
+        XCTAssertNotNil(document.photo); XCTAssertFalse(document.isCSV)
+        XCTAssertTrue(document.text.isEmpty)
+        XCTAssertLessThanOrEqual(photo.width, 4096); XCTAssertLessThanOrEqual(photo.height, 4096)
     }
 }

@@ -89,26 +89,32 @@ struct EntryEditor: View {
     @State private var kind: TransactionKind = .expense
     @State private var fixed = false
     @State private var learn = true
+    @State private var memoryPattern = ""
+    @State private var categoryChosenByUser = false
+    @State private var patternChosenByUser = false
     var body: some View {
         Form {
             TextField("Commerçant", text: $merchant); TextField("Libellé bancaire", text: $label); AmountField(title: "Montant positif (€)", text: $amount); DatePicker("Date", selection: $date, displayedComponents: .date)
             Picker("Compte", selection: $account) { ForEach(store.accounts) { Text($0.name).tag(Optional($0.id)) } }
             Picker("Type", selection: $kind) { ForEach(TransactionKind.allCases) { Text($0.rawValue).tag($0) } }
-            Picker("Catégorie", selection: $category) { ForEach(store.ledger.categories) { Text($0.name).tag($0.name) } }
+            Picker("Catégorie", selection: Binding(get: { category }, set: { category = $0; categoryChosenByUser = true })) { ForEach(store.ledger.categories) { Text($0.name).tag($0.name) } }
             Toggle("Dépense fixe", isOn: $fixed); Toggle("Mémoriser cette catégorie pour ce commerçant", isOn: $learn)
+            if learn { TextField("Texte à reconnaître", text: Binding(get: { memoryPattern }, set: { memoryPattern = $0; patternChosenByUser = true })); Text("La catégorie sera réutilisée pour les prochains libellés correspondants, par exemple Carrefour → Courses ou AliExpress → Shopping.").font(.caption).foregroundStyle(.secondary) }
             Text("Les virements internes sont exclus des revenus, dépenses et de l’épargne. Les soldes des comptes se mettent à jour dans l’écran mensuel.").font(.caption).foregroundStyle(.secondary)
             Button("Enregistrer") { save() }.disabled(merchant.trimmingCharacters(in: .whitespaces).isEmpty || account == nil || (Money.parse(amount) ?? -1) < 0)
-        }.navigationTitle(existing == nil ? "Nouvelle transaction" : "Modifier").iPhoneBackNavigation(enabled: existing != nil).presentationDragIndicator(.visible).scrollDismissesKeyboard(.interactively).toolbar { if existing == nil { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } } }.onAppear {
+        }.navigationTitle(existing == nil ? "Nouvelle transaction" : "Modifier").iPhoneBackNavigation(enabled: existing != nil).presentationDragIndicator(.visible).scrollDismissesKeyboard(.interactively).toolbar { if existing == nil { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } } }.onChange(of: merchant) { _, name in
+            if !patternChosenByUser { memoryPattern = MerchantMemory.key(name) }
+            if existing == nil && !categoryChosenByUser { category = MerchantMemory.category(for: name, in: store.ledger) ?? "Autres" }
+        }.onAppear {
             account = existing?.accountID ?? store.accounts.first?.id
             if let e = existing { merchant = e.merchant; label = e.label; amount = Money.input(e.cents); date = e.date; category = e.category; kind = e.kind; fixed = e.fixed }
+            memoryPattern = MerchantMemory.key(merchant)
         }
     }
     private func save() {
         guard let account, let cents = Money.parse(amount) else { return }
         let e = Entry(id: existing?.id ?? UUID(), date: date, merchant: merchant, label: label.isEmpty ? merchant : label, cents: cents, accountID: account, category: category, kind: kind, fixed: fixed)
-        if existing != nil { store.update { data in if let i = data.entries.firstIndex(where: { $0.id == e.id }) { data.entries[i] = e } } } else { _ = store.addEntries([e]) }
-        if learn { store.learn(merchant: merchant, category: category) }
-        if store.error == nil { dismiss() }
+        if store.saveEntry(e, rememberPattern: learn && (category != "Autres" || categoryChosenByUser) ? memoryPattern : nil) { dismiss() }
     }
 }
 

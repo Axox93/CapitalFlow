@@ -53,7 +53,7 @@ struct SettingsView: View {
                     Text("Cette clé permet la conversation et l’extraction des dépenses. Chaque envoi exige votre autorisation dans l’assistant ou l’écran d’import. Les fournisseurs externes peuvent être payants.").font(.caption)
                 }
             }
-            Section("Organisation") { NavigationLink("Catégories et sous-catégories") { CategoriesView() }; NavigationLink("Espaces financiers") { SpacesView() } }
+            Section("Organisation") { NavigationLink("Catégories et sous-catégories") { CategoriesView() }; NavigationLink("Commerçants mémorisés") { MerchantRulesView() }; NavigationLink("Espaces financiers") { SpacesView() } }
             Section("Rappel mensuel") {
                 Toggle("Activer le rappel", isOn: $reminder); Stepper("Jour du mois : \(day)", value: $day, in: 1...28); Stepper("Heure : \(hour) h", value: $hour, in: 0...23)
                 Button("Appliquer le rappel") { Task { do { try await Notifications.reminder(day: day, hour: hour, enabled: reminder); notice = "Rappel mis à jour." } catch { notice = error.localizedDescription } } }

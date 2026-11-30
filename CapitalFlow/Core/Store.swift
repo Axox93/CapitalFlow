@@ -78,19 +78,39 @@ import Observation
         }
     }
     func addEntries(_ entries: [Entry]) -> Int {
+        commitImport(entries, rememberCategories: false)
+    }
+    // Persist entries and approved merchant rules together, with one save and one refresh.
+    @discardableResult func commitImport(_ entries: [Entry], rememberCategories: Bool = true) -> Int {
         var count = 0
         let saved = update { data in
+            let accounts = Set(data.accounts.map(\.id)), categories = Set(data.categories.map(\.name))
+            guard entries.allSatisfy({ accounts.contains($0.accountID) && categories.contains($0.category) && $0.cents >= 0 && $0.cents <= 100_000_000_000 }) else { throw AppError.invalid("Compte, catégorie ou montant invalide. Aucune dépense enregistrée.") }
             var fingerprints = Set(data.entries.map(\.fingerprint))
+            var inserted: [Entry] = []
             for entry in entries where !fingerprints.contains(entry.fingerprint) {
-                data.entries.append(entry); fingerprints.insert(entry.fingerprint); count += 1
+                inserted.append(entry); fingerprints.insert(entry.fingerprint)
             }
+            guard data.entries.count + inserted.count <= 100000 else { throw AppError.invalid("Limite de 100 000 transactions atteinte.") }
+            data.entries.append(contentsOf: inserted); count = inserted.count
+            if rememberCategories { MerchantMemory.rememberConfirmed(inserted, in: &data) }
         }
         return saved ? count : 0
     }
     func learn(merchant: String, category: String) {
         update { data in
-            data.rules.removeAll { $0.merchant.normalized == merchant.normalized }
-            data.rules.append(Rule(merchant: merchant.normalized, category: category))
+            MerchantMemory.remember(merchant, category: category, in: &data)
+        }
+    }
+    @discardableResult func saveEntry(_ entry: Entry, rememberPattern: String?) -> Bool {
+        update { data in
+            guard data.accounts.contains(where: { $0.id == entry.accountID }), data.categories.contains(where: { $0.name == entry.category }), entry.cents >= 0, entry.cents <= 100_000_000_000 else { throw AppError.invalid("Transaction invalide.") }
+            if let i = data.entries.firstIndex(where: { $0.id == entry.id }) { data.entries[i] = entry }
+            else {
+                guard !data.entries.contains(where: { $0.fingerprint == entry.fingerprint }) else { throw AppError.invalid("Cette transaction existe déjà.") }
+                data.entries.append(entry)
+            }
+            if let rememberPattern { MerchantMemory.remember(rememberPattern, category: entry.category, in: &data) }
         }
     }
     func backup() throws -> Data { try JSONEncoder().encode(ledger) }

@@ -7,15 +7,20 @@ struct ImportPlan: Identifiable, Sendable {
     let accountID: UUID
     let engine: Engine
     let configuration: ExternalAI.Configuration?
+    let photo: PreparedPhoto?
+    let fallbackDate: Date?
     var batches: [String] { ExtractionBatching.batches(text) }
-    init(source: String, accountID: UUID, engine: Engine, configuration: ExternalAI.Configuration? = nil) throws {
+    init(source: String, accountID: UUID, engine: Engine, configuration: ExternalAI.Configuration? = nil, photo: PreparedPhoto? = nil, fallbackDate: Date? = nil) throws {
         let text = ExtractionBatching.normalized(source)
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw AppError.invalid("Importez un document ou collez son texte avant de lancer l’extraction.") }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || photo != nil else { throw AppError.invalid("Importez un document ou une photo avant de lancer l’extraction.") }
         guard text.count <= 500_000 else { throw AppError.invalid("Texte limité à 500 000 caractères. Divisez le relevé en plusieurs fichiers.") }
         if engine.external {
             guard let configuration, configuration.engine == engine else { throw AppError.invalid("Configuration du moteur externe manquante.") }
         }
-        self.text = text; self.accountID = accountID; self.engine = engine; self.configuration = configuration
+        if photo != nil {
+            guard engine == .deepseek, let configuration, ["deepseek-flash", "deepseek-v4-flash-vision-exp"].contains(configuration.model) else { throw AppError.invalid("L’analyse directe de photo nécessite DeepSeek avec le modèle deepseek-flash.") }
+        }
+        self.text = text; self.accountID = accountID; self.engine = engine; self.configuration = configuration; self.photo = photo; self.fallbackDate = fallbackDate
     }
 }
 
@@ -31,6 +36,25 @@ struct ImportPlan: Identifiable, Sendable {
     var notice = ""
     var reviewed = false
     var engine = Engine(rawValue: UserDefaults.standard.string(forKey: "engine") ?? "") ?? .apple
+    var photo: PreparedPhoto?
+    var usePhotoForDeepSeek = true { didSet { candidates = []; reviewed = false } }
+    var useFallbackDate = false { didSet { candidates = []; reviewed = false } }
+    var fallbackDate = Date() { didSet { candidates = []; reviewed = false } }
+    var rememberCategories = true
+    var canExtract: Bool { accountID != nil && (!source.isEmpty || (engine == .deepseek && photo != nil && usePhotoForDeepSeek)) }
+    var canValidate: Bool {
+        let selected = candidates.filter { $0.selected && !$0.duplicate }
+        return !busy && reviewed && !selected.isEmpty && selected.allSatisfy { !$0.requiresImageConfirmation || $0.imageConfirmed }
+    }
+    func candidateValue<Value>(_ id: UUID, _ keyPath: WritableKeyPath<ImportCandidate, Value>, fallback: Value) -> Value {
+        candidates.first(where: { $0.id == id })?[keyPath: keyPath] ?? fallback
+    }
+    func setCandidateValue<Value>(_ id: UUID, _ keyPath: WritableKeyPath<ImportCandidate, Value>, value: Value) {
+        guard let index = candidates.firstIndex(where: { $0.id == id }) else { return }
+        candidates[index][keyPath: keyPath] = value
+        if candidates[index].requiresImageConfirmation && (keyPath as AnyKeyPath) != (\ImportCandidate.imageConfirmed as AnyKeyPath) { candidates[index].imageConfirmed = false }
+        reviewed = false
+    }
 
     func load(_ url: URL, ledger: Ledger) async {
         busy = true; candidates = []; reviewed = false; notice = "Téléchargement et lecture du document…"
@@ -38,10 +62,24 @@ struct ImportPlan: Identifiable, Sendable {
         do {
             let result = try await DocumentReader.read(url)
             try Task.checkCancellation()
-            source = ExtractionBatching.normalized(result.text); filename = result.filename; isCSV = result.isCSV
-            prepare(ledger)
+            accept(result, ledger: ledger)
         } catch is CancellationError { notice = "Lecture annulée. Aucune transaction enregistrée." }
         catch { notice = "Import impossible : \(error.localizedDescription)" }
+    }
+    private func accept(_ result: ImportedDocument, ledger: Ledger) {
+        source = ExtractionBatching.normalized(result.text); filename = result.filename; isCSV = result.isCSV; photo = result.photo
+        usePhotoForDeepSeek = true
+        if !source.isEmpty { prepare(ledger) }
+        else { notice = "Photo chargée. Le texte OCR est vide ; choisissez DeepSeek pour analyser directement l’image." }
+    }
+    func loadPhoto(_ data: Data, ledger: Ledger) async {
+        busy = true; candidates = []; reviewed = false; notice = "Préparation de la photo et lecture locale…"
+        defer { busy = false }
+        do {
+            let worker = Task.detached(priority: .userInitiated) { try DocumentReader.decode(data, filename: "Photo.jpg") }
+            let result = try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
+            try Task.checkCancellation(); accept(result, ledger: ledger)
+        } catch { notice = "Lecture de photo interrompue : \(error.localizedDescription)" }
     }
 
     func prepare(_ ledger: Ledger) {
@@ -55,7 +93,7 @@ struct ImportPlan: Identifiable, Sendable {
 
     func plan() throws -> ImportPlan {
         guard let accountID else { throw AppError.invalid("Sélectionnez un compte avant l’extraction.") }
-        return try ImportPlan(source: source, accountID: accountID, engine: engine, configuration: engine.external ? ExternalAI.Configuration.load(engine) : nil)
+        return try ImportPlan(source: source, accountID: accountID, engine: engine, configuration: engine.external ? ExternalAI.Configuration.load(engine) : nil, photo: engine == .deepseek && usePhotoForDeepSeek ? photo : nil, fallbackDate: useFallbackDate ? fallbackDate : nil)
     }
 
     // External plans arrive here only after the explicit document approval in ImportView.
@@ -65,6 +103,15 @@ struct ImportPlan: Identifiable, Sendable {
         do {
             if plan.engine == .rules { prepare(ledger); return }
             if plan.engine == .apple && !LocalAI.available { throw AppError.invalid(AppleIntelligenceState.current().description) }
+            if let photo = plan.photo, let configuration = plan.configuration {
+                notice = "DeepSeek analyse la capture ou la photo…"
+                let items = try await ExternalAI.extractPhoto(configuration: configuration, photo: photo, text: plan.text)
+                try Task.checkCancellation()
+                let proposed = PhotoExtraction.candidates(items, ocr: plan.text, account: plan.accountID, ledger: ledger, fallbackDate: plan.fallbackDate)
+                candidates = ImportService.markDuplicates(proposed, existing: ledger.entries)
+                notice = "\(candidates.count) opérations proposées depuis l’image ; \(items.count - proposed.count) sans date ou montant exploitable écartées. Vérifiez chaque opération sur l’image et confirmez-la individuellement. Aucun enregistrement automatique."
+                return
+            }
             let batches = plan.batches
             var proposals: [ImportCandidate] = [], rejected = 0
             for (i, batch) in batches.enumerated() {
@@ -88,6 +135,9 @@ struct ImportPlan: Identifiable, Sendable {
         do {
             guard LocalAI.available else { throw AppError.invalid(AppleIntelligenceState.current().description) }
             for i in candidates.indices where !candidates[i].duplicate {
+                if let remembered = MerchantMemory.category(for: candidates[i].entry.merchant, in: ledger) {
+                    candidates[i].entry.category = remembered; continue
+                }
                 let suggestion = try await LocalAI.category(merchant: candidates[i].entry.merchant, categories: ledger.categories.map(\.name))
                 try Task.checkCancellation()
                 if ledger.categories.contains(where: { $0.name == suggestion.category }) { candidates[i].entry.category = suggestion.category }

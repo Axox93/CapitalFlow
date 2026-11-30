@@ -2,9 +2,9 @@ import XCTest
 
 final class CapitalFlowUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
-    @MainActor private func launch() -> XCUIApplication {
+    @MainActor private func launch(persistent: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["--demo-screenshot", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
+        app.launchArguments = [persistent ? "--ui-test-store" : "--demo-screenshot", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Comptes"].waitForExistence(timeout: 15))
         return app
@@ -76,5 +76,27 @@ final class CapitalFlowUITests: XCTestCase {
         let key = app.secureTextFields["Clé API (Keychain)"]
         reveal(key, in: app); XCTAssertTrue(key.exists)
         XCTAssertEqual(app.textFields["Identifiant du modèle"].value as? String, "deepseek-flash")
+    }
+    @MainActor func testSaveImportStaysOpenAndRemembersCategoryAfterRelaunch() async throws {
+        let app = launch(persistent: true)
+        let formatter = DateFormatter(); formatter.dateFormat = "dd/MM/yyyy"
+        let date = formatter.string(from: Date()), unique = UUID().uuidString.prefix(6)
+        app.tabBars.buttons["Dépenses"].tap(); app.buttons["Importer"].tap()
+        let source = app.textViews["import.source"]
+        reveal(source, in: app); source.tap(); source.typeText("date;libelle;montant;categorie\n\(date);CB CARREFOUR PARIS \(unique);-42,50;Courses\n\(date);ALIEXPRESS \(unique);-15,00;Shopping")
+        let csv = app.switches["import.csv"]; reveal(csv, in: app); csv.tap()
+        let rules = app.buttons["Utiliser seulement les règles locales"]; reveal(rules, in: app); rules.tap()
+        let reviewed = app.switches["import.reviewed"]; reveal(reviewed, in: app); reviewed.tap()
+        let validate = app.buttons["import.validate"]; reveal(validate, in: app); XCTAssertTrue(validate.isEnabled); validate.tap()
+        XCTAssertTrue(app.alerts["Dépenses enregistrées"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.state, .runningForeground)
+        app.alerts.buttons["Continuer"].tap()
+        XCTAssertTrue(app.navigationBars["Importer et vérifier"].exists)
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Dépenses"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["Dépenses"].tap(); app.buttons["Importer"].tap()
+        let next = app.textViews["import.source"]; reveal(next, in: app); next.tap(); next.typeText("\(date) CB CARREFOUR LYON \(unique) -17,50")
+        let nextRules = app.buttons["Utiliser seulement les règles locales"]; reveal(nextRules, in: app); nextRules.tap()
+        let memory = app.staticTexts["Catégorie mémorisée : Courses"]; reveal(memory, in: app); XCTAssertTrue(memory.exists)
     }
 }

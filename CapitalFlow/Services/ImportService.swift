@@ -11,6 +11,8 @@ struct ImportCandidate: Identifiable {
     var selected = true
     var duplicate = false
     var needsReview = false
+    var requiresImageConfirmation = false
+    var imageConfirmed = false
 }
 enum ImportService {
     // RFC 4180 style quoted fields, including embedded separators and line breaks.
@@ -54,8 +56,8 @@ enum ImportService {
             let typeText = kindColumn.flatMap { row.indices.contains($0) ? row[$0].normalized : nil }
             let kind = TransactionKind.allCases.first { $0.rawValue.normalized == typeText } ?? (amount < 0 ? .expense : .income)
             let category = categoryColumn.flatMap { row.indices.contains($0) ? row[$0] : nil }
-            let rule = ledger.rules.first { $0.merchant == row[m].normalized }?.category
-            let picked = category.flatMap { value in ledger.categories.contains { $0.name == value } ? value : nil } ?? rule ?? "Autres"
+            let rule = MerchantMemory.category(for: row[m], in: ledger)
+            let picked = rule ?? category.flatMap { value in ledger.categories.contains { $0.name == value } ? value : nil } ?? "Autres"
             let entry = Entry(date: date, merchant: row[m], label: row[m], cents: abs(amount), accountID: account, category: picked, kind: kind)
             result.append(ImportCandidate(entry: entry, needsReview: picked == "Autres"))
         }
@@ -82,7 +84,7 @@ enum ImportService {
             let ns = line as NSString
             guard let match = regex.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)), let d = date(ns.substring(with: match.range(at: 1))), let amount = Money.parse(ns.substring(with: match.range(at: 3))) else { continue }
             let merchant = ns.substring(with: match.range(at: 2))
-            entries.append(ImportCandidate(entry: Entry(date: d, merchant: merchant, label: line, cents: abs(amount), accountID: account, category: ledger.rules.first { $0.merchant == merchant.normalized }?.category ?? "Autres", kind: amount < 0 ? .expense : .income), needsReview: true))
+            entries.append(ImportCandidate(entry: Entry(date: d, merchant: merchant, label: line, cents: abs(amount), accountID: account, category: MerchantMemory.category(for: merchant, in: ledger) ?? "Autres", kind: amount < 0 ? .expense : .income), needsReview: true))
         }
         return markDuplicates(entries, existing: ledger.entries)
     }
@@ -120,7 +122,7 @@ enum LocalAI {
                   source.contains(item.source), item.source.contains(item.date), item.source.contains(item.merchant), item.source.contains(item.amount),
                   let date = ImportService.date(item.date), let amount = Money.parse(item.amount),
                   let kind = TransactionKind.allCases.first(where: { $0.rawValue == item.kind }) else { return nil }
-            let category = ledger.rules.first { $0.merchant == item.merchant.normalized }?.category ?? "Autres"
+            let category = MerchantMemory.category(for: item.merchant, in: ledger) ?? "Autres"
             return ImportCandidate(entry: Entry(date: date, merchant: item.merchant, label: item.source, cents: abs(amount), accountID: account, category: category, kind: kind), needsReview: true)
         }
     }

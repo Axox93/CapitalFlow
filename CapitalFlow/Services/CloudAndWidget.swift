@@ -5,12 +5,16 @@ import WidgetKit
 enum WidgetSnapshot {
     static let group = "group.fr.capitalflow.shared"
     static func publish(_ ledger: Ledger, enabled: Bool, hidden: Bool) {
+        let previouslyPublished = UserDefaults.standard.bool(forKey: "widgetSnapshotPublished")
+        guard enabled || previouslyPublished else { return }
+        guard FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) != nil else { return }
         guard let defaults = UserDefaults(suiteName: group) else { return }
         if enabled && !hidden {
             defaults.set(ledger.assets(), forKey: "gross")
             defaults.set(Date(), forKey: "updated")
             defaults.set(true, forKey: "available")
         } else { defaults.removeObject(forKey: "gross"); defaults.removeObject(forKey: "updated"); defaults.set(false, forKey: "available") }
+        UserDefaults.standard.set(enabled && !hidden, forKey: "widgetSnapshotPublished")
         WidgetCenter.shared.reloadAllTimelines()
     }
 }

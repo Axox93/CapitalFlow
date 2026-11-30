@@ -11,7 +11,11 @@ import LocalAuthentication
             let directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
             try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: directory.path)
-            let config = ModelConfiguration(url: directory.appendingPathComponent("default.store"), cloudKitDatabase: .none)
+            var filename = "default.store"
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-store") { filename = "UITest.store" }
+            #endif
+            let config = ModelConfiguration(url: directory.appendingPathComponent(filename), cloudKitDatabase: .none)
             let c = try ModelContainer(for: LedgerRecord.self, configurations: config)
             let loadedStore = try Store(context: c.mainContext)
             container = c; store = loadedStore; startupError = nil
@@ -56,6 +60,7 @@ struct RootView: View {
         .task {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--demo-screenshot") { store.setDemo(true) }
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-store") && store.ledger.accounts.isEmpty { store.update { $0 = Store.sample() } }
             #endif
             if faceID { await unlock() }
         }

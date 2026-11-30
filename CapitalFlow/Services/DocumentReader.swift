@@ -8,6 +8,7 @@ struct ImportedDocument: Sendable {
     var text: String
     var isCSV: Bool
     var filename: String
+    var photo: PreparedPhoto? = nil
 }
 
 enum DocumentReader {
@@ -67,7 +68,9 @@ enum DocumentReader {
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw AppError.invalid("Aucun texte reconnu dans ce PDF. Essayez une image plus nette ou un autre relevé.") }
             return ImportedDocument(text: text, isCSV: false, filename: filename)
         }
-        if let image = UIImage(data: data), let cg = image.cgImage {
+        if UIImage(data: data) != nil {
+            let photo = try PreparedPhoto.prepare(data)
+            guard let image = UIImage(data: photo.jpegData), let cg = image.cgImage else { throw AppError.invalid("Image illisible.") }
             let orientation: CGImagePropertyOrientation
             switch image.imageOrientation {
             case .up: orientation = .up
@@ -80,9 +83,8 @@ enum DocumentReader {
             case .rightMirrored: orientation = .rightMirrored
             @unknown default: orientation = .up
             }
-            let text = try ImportService.recognize(cg, orientation: orientation)
-            guard !text.isEmpty else { throw AppError.invalid("Aucun texte reconnu dans cette image.") }
-            return ImportedDocument(text: text, isCSV: false, filename: filename)
+            let text = (try? ImportService.recognize(cg, orientation: orientation)) ?? ""
+            return ImportedDocument(text: text, isCSV: false, filename: filename, photo: photo)
         }
         let ext = (filename as NSString).pathExtension.lowercased()
         guard let text = String(data: data, encoding: .utf8) ?? (["csv", "tsv", "txt"].contains(ext) ? String(data: data, encoding: .windowsCP1252) : nil), !text.contains("\u{0000}") else { throw AppError.invalid("Format non pris en charge. Choisissez un PDF, une image, un CSV, un TSV ou un fichier texte.") }
