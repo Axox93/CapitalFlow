@@ -14,6 +14,7 @@ struct ImportView: View {
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var photoReview = false
     @State private var savedConfirmation = false
+    @FocusState private var sourceFocused: Bool
 
     var body: some View {
         @Bindable var model = model
@@ -22,8 +23,11 @@ struct ImportView: View {
             extractionSection
             previewSection
             if !model.candidates.isEmpty { validationSection }
-        }.navigationTitle("Importer et vérifier").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { operation?.cancel(); dismiss() } } }
+        }.navigationTitle("Importer et vérifier").navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Fermer") { operation?.cancel(); dismiss() } }
+                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Terminer la saisie") { sourceFocused = false }.accessibilityIdentifier("import.finishEditing") }
+            }
             .presentationDragIndicator(.visible).interactiveDismissDisabled(model.busy)
             .onAppear { if model.accountID == nil { model.accountID = store.accounts.first?.id }; appleReady = LocalAI.available }
             .onChange(of: store.accounts.count) { _, _ in if model.accountID == nil { model.accountID = store.accounts.first?.id } }
@@ -32,10 +36,11 @@ struct ImportView: View {
             .onDisappear { operation?.cancel() }
             .onChange(of: selectedPhoto) { _, item in
                 guard let item else { return }
+                model.busy = true
                 operation = Task {
+                    defer { model.busy = false; selectedPhoto = nil }
                     do { if let data = try await item.loadTransferable(type: Data.self) { await model.loadPhoto(data, ledger: store.ledger) } }
                     catch { model.notice = "Photo inaccessible : \(error.localizedDescription)" }
-                    selectedPhoto = nil
                 }
             }
             .alert("Dépenses enregistrées", isPresented: $savedConfirmation) { Button("Continuer", role: .cancel) {} } message: { Text(model.notice) }
@@ -86,7 +91,7 @@ struct ImportView: View {
     private var extractionSection: some View {
         @Bindable var model = model
         return Section("Extraire les dépenses") {
-            TextEditor(text: $model.source).frame(minHeight: 150).disabled(model.busy).accessibilityIdentifier("import.source")
+            TextEditor(text: $model.source).focused($sourceFocused).autocorrectionDisabled().textInputAutocapitalization(.never).frame(minHeight: 150).disabled(model.busy).accessibilityIdentifier("import.source")
             Toggle("Texte au format CSV / TSV", isOn: $model.isCSV).disabled(model.busy).accessibilityIdentifier("import.csv")
             Picker("Moteur d’extraction", selection: $model.engine) { ForEach(Engine.allCases) { Text($0.rawValue).tag($0) } }.disabled(model.busy).accessibilityIdentifier("import.engine")
             if model.engine == .apple {
@@ -104,7 +109,7 @@ struct ImportView: View {
             }
             Button(model.engine.external ? "Préparer l’envoi à \(model.engine.rawValue)…" : model.engine == .rules ? "Extraire avec les règles" : "Extraire avec Apple Intelligence") { startExtraction() }
                 .disabled(model.busy || !model.canExtract).accessibilityIdentifier("import.extract")
-            Button("Utiliser seulement les règles locales") { model.prepare(store.ledger) }.disabled(model.busy || model.source.isEmpty || model.accountID == nil)
+            Button("Utiliser seulement les règles locales") { sourceFocused = false; model.prepare(store.ledger) }.disabled(model.busy || model.source.isEmpty || model.accountID == nil)
         }
     }
 
@@ -155,6 +160,7 @@ struct ImportView: View {
     }
 
     private func startExtraction() {
+        sourceFocused = false
         do {
             if model.engine == .rules { model.prepare(store.ledger); return }
             let plan = try model.plan()

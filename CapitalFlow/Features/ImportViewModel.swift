@@ -98,6 +98,7 @@ struct ImportPlan: Identifiable, Sendable {
 
     // External plans arrive here only after the explicit document approval in ImportView.
     func extract(_ plan: ImportPlan, ledger: Ledger) async {
+        guard !busy else { return }
         busy = true; reviewed = false
         defer { busy = false }
         do {
@@ -131,15 +132,19 @@ struct ImportPlan: Identifiable, Sendable {
     }
 
     func categorize(_ ledger: Ledger) async {
+        guard !busy else { return }
         busy = true; reviewed = false; defer { busy = false }
         do {
             guard LocalAI.available else { throw AppError.invalid(AppleIntelligenceState.current().description) }
-            for i in candidates.indices where !candidates[i].duplicate {
-                if let remembered = MerchantMemory.category(for: candidates[i].entry.merchant, in: ledger) {
+            let ids = candidates.filter { !$0.duplicate }.map(\.id)
+            for id in ids {
+                guard let candidate = candidates.first(where: { $0.id == id }) else { continue }
+                if let remembered = MerchantMemory.category(for: candidate.entry.merchant, in: ledger), let i = candidates.firstIndex(where: { $0.id == id }) {
                     candidates[i].entry.category = remembered; continue
                 }
-                let suggestion = try await LocalAI.category(merchant: candidates[i].entry.merchant, categories: ledger.categories.map(\.name))
+                let suggestion = try await LocalAI.category(merchant: candidate.entry.merchant, categories: ledger.categories.map(\.name))
                 try Task.checkCancellation()
+                guard let i = candidates.firstIndex(where: { $0.id == id }) else { continue }
                 if ledger.categories.contains(where: { $0.name == suggestion.category }) { candidates[i].entry.category = suggestion.category }
                 candidates[i].needsReview = suggestion.uncertain
             }

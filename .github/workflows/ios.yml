@@ -51,6 +51,12 @@ jobs:
           xcrun simctl launch --terminate-running-process "$SIMULATOR_ID" fr.capitalflow.app --demo-screenshot
           sleep 3
           xcrun simctl io "$SIMULATOR_ID" screenshot CapitalFlow-accueil.png
+      - name: Exporter les captures des tests d’interface
+        if: always()
+        run: |
+          if [ -d TestResults.xcresult ]; then
+            xcrun xcresulttool export attachments --path TestResults.xcresult --output-path TestAttachments || true
+          fi
       - uses: actions/upload-artifact@v5
         if: always()
         with:
@@ -59,6 +65,7 @@ jobs:
             build.log
             tests.log
             TestResults.xcresult
+            TestAttachments
             CapitalFlow-accueil.png
             CapitalFlow.xcodeproj
             CapitalFlow-unsigned.ipa

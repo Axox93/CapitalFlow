@@ -177,8 +177,10 @@ final class CapitalFlowTests: XCTestCase {
         XCTAssertNil(MerchantMemory.category(for: "Restaurant du Carrefour", in: ledger))
         XCTAssertNil(MerchantMemory.category(for: "MALI EXPRESS", in: ledger))
         XCTAssertNil(MerchantMemory.category(for: "Carrefour Voyages", in: ledger))
+        MerchantMemory.remember("EDF", category: "Logement", in: &ledger)
+        XCTAssertEqual(MerchantMemory.category(for: "PRLV SEPA EDF 987654", in: ledger), "Logement")
         MerchantMemory.remember("Carrefour", category: "Shopping", in: &ledger)
-        XCTAssertEqual(ledger.rules.count, 2)
+        XCTAssertEqual(ledger.rules.count, 3)
         XCTAssertEqual(MerchantMemory.category(for: "CARREFOUR CITY LYON", in: ledger), "Shopping")
     }
     func testConflictingMerchantRulesDoNotGuess() {

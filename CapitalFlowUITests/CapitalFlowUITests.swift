@@ -15,6 +15,10 @@ final class CapitalFlowUITests: XCTestCase {
             app.swipeUp()
         }
     }
+    @MainActor private func finishEditing(in app: XCUIApplication) {
+        let done = app.buttons["import.finishEditing"]
+        if done.waitForExistence(timeout: 2) { done.tap() }
+    }
     @MainActor func testExplicitBackAndNativeEdgeSwipe() async throws {
         let app = launch()
         app.tabBars.buttons["Comptes"].tap()
@@ -44,9 +48,10 @@ final class CapitalFlowUITests: XCTestCase {
         app.tabBars.buttons["Dépenses"].tap(); app.buttons["Importer"].tap()
         let source = app.textViews["import.source"]
         reveal(source, in: app); source.tap(); source.typeText("01/11/2026 Magasin -42,50")
+        finishEditing(in: app)
         let rules = app.buttons["Utiliser seulement les règles locales"]
         reveal(rules, in: app); rules.tap()
-        let merchant = app.staticTexts["Magasin"]
+        let merchant = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Magasin")).firstMatch
         reveal(merchant, in: app); XCTAssertTrue(merchant.waitForExistence(timeout: 5))
         let validate = app.buttons["import.validate"]
         reveal(validate, in: app); XCTAssertTrue(validate.exists); XCTAssertFalse(validate.isEnabled)
@@ -66,6 +71,7 @@ final class CapitalFlowUITests: XCTestCase {
         app.tabBars.buttons["Dépenses"].tap(); app.buttons["Importer"].tap()
         let source = app.textViews["import.source"]
         reveal(source, in: app); source.tap(); source.typeText("01/11/2026 Magasin -42,50")
+        finishEditing(in: app)
         let picker = app.buttons["import.engine"]
         reveal(picker, in: app); picker.tap(); app.buttons["DeepSeek"].tap()
         let extract = app.buttons["import.extract"]
@@ -84,7 +90,9 @@ final class CapitalFlowUITests: XCTestCase {
         app.tabBars.buttons["Dépenses"].tap(); app.buttons["Importer"].tap()
         let source = app.textViews["import.source"]
         reveal(source, in: app); source.tap(); source.typeText("date;libelle;montant;categorie\n\(date);CB CARREFOUR PARIS \(unique);-42,50;Courses\n\(date);ALIEXPRESS \(unique);-15,00;Shopping")
-        let csv = app.switches["import.csv"]; reveal(csv, in: app); csv.tap()
+        finishEditing(in: app)
+        let csv = app.switches["import.csv"]; reveal(csv, in: app); csv.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(csv.value as? String, "1")
         let rules = app.buttons["Utiliser seulement les règles locales"]; reveal(rules, in: app); rules.tap()
         let reviewed = app.switches["import.reviewed"]; reveal(reviewed, in: app); reviewed.tap()
         let validate = app.buttons["import.validate"]; reveal(validate, in: app); XCTAssertTrue(validate.isEnabled); validate.tap()
@@ -96,6 +104,7 @@ final class CapitalFlowUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Dépenses"].waitForExistence(timeout: 15))
         app.tabBars.buttons["Dépenses"].tap(); app.buttons["Importer"].tap()
         let next = app.textViews["import.source"]; reveal(next, in: app); next.tap(); next.typeText("\(date) CB CARREFOUR LYON \(unique) -17,50")
+        finishEditing(in: app)
         let nextRules = app.buttons["Utiliser seulement les règles locales"]; reveal(nextRules, in: app); nextRules.tap()
         let memory = app.staticTexts["Catégorie mémorisée : Courses"]; reveal(memory, in: app); XCTAssertTrue(memory.exists)
     }

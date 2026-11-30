@@ -1,7 +1,7 @@
 import Foundation
 
 enum MerchantMemory {
-    private static let paymentWords: Set<String> = ["cb", "carte", "card", "achat", "paiement", "payment", "visa", "mastercard", "debit", "credit", "contactless", "sans", "contact", "ref", "reference", "www", "com", "fr", "http", "https"]
+    private static let paymentWords: Set<String> = ["cb", "carte", "card", "achat", "paiement", "payment", "visa", "mastercard", "debit", "credit", "prlv", "prelevement", "sepa", "contactless", "sans", "contact", "ref", "reference", "www", "com", "fr", "http", "https"]
     static func words(_ text: String) -> [String] {
         text.normalized.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
     }
@@ -29,7 +29,7 @@ enum MerchantMemory {
             let pattern = ruleWords.joined(separator: " ")
             if merchant.normalized == rule.merchant.normalized { matches.append((10000 + pattern.count, rule.category)) }
             else if canonical == key(rule.merchant) { matches.append((1000, rule.category)) }
-            else if pattern.count >= 4 && tokens.contains(" " + pattern + " ") { matches.append((pattern.count, rule.category)) }
+            else if pattern.count >= 3 && tokens.contains(" " + pattern + " ") { matches.append((pattern.count, rule.category)) }
         }
         guard let best = matches.map(\.score).max() else { return nil }
         let winners = Set(matches.filter { $0.score == best }.map(\.category))
