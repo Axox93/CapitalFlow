@@ -62,6 +62,43 @@ final class CapitalFlowTests: XCTestCase {
         let candidates = LocalAI.verified([valid, invented], source: source, account: UUID(), ledger: Ledger())
         XCTAssertEqual(candidates.count, 1); XCTAssertEqual(candidates.first?.entry.cents, 4250); XCTAssertTrue(candidates.first?.needsReview == true)
     }
+    @MainActor func testUncertainOCRProposalsRemainVisibleButRequireIndividualConfirmation() throws {
+        let account = UUID(), ledger = Ledger()
+        let source = "01/11/2026\nCARREFOUR\n42,50\n02/11/2026\nALIEXPRESS\n15,00"
+        let items = [
+            ExtractedTransaction(date: "01/11/2026", merchant: "Carrefour", amount: "42.50", source: "01/11/2026 Carrefour 42.50", kind: "Dépense"),
+            ExtractedTransaction(date: "02/11/2026", merchant: "AliExpress", amount: "15,00", source: "02/11/2026 AliExpress 15,00", kind: "Dépense")
+        ]
+        XCTAssertTrue(LocalAI.verified(items, source: source, account: account, ledger: ledger).isEmpty)
+        let model = ImportViewModel()
+        model.candidates = LocalAI.proposals(items, source: source, account: account, ledger: ledger)
+        XCTAssertEqual(model.candidates.count, 2)
+        XCTAssertEqual(model.candidates.map(\.entry.cents), [4250, 1500])
+        XCTAssertTrue(model.candidates.allSatisfy(\.requiresSourceConfirmation))
+        model.reviewed = true; XCTAssertFalse(model.canValidate)
+        let first = try XCTUnwrap(model.candidates.first?.id)
+        model.setCandidateValue(first, \.sourceConfirmed, value: true)
+        model.reviewed = true; XCTAssertFalse(model.canValidate)
+        let second = model.candidates[1].id
+        model.setCandidateValue(second, \.sourceConfirmed, value: true)
+        model.reviewed = true; XCTAssertTrue(model.canValidate)
+        model.setCandidateValue(first, \.entry.cents, value: 4300)
+        XCTAssertFalse(model.candidates[0].sourceConfirmed)
+        model.reviewed = true; XCTAssertFalse(model.canValidate)
+        model.setCandidateValue(first, \.selected, value: false)
+        model.reviewed = true; XCTAssertTrue(model.canValidate)
+    }
+    func testRelaxedProposalsKeepExactEvidenceAndRejectUnusableFields() {
+        let source = "01/11/2026 Magasin -42,50"
+        let exact = ExtractedTransaction(date: "01/11/2026", merchant: "Magasin", amount: "-42,50", source: source, kind: "Dépense")
+        var noDate = exact; noDate.date = ""
+        var noAmount = exact; noAmount.amount = "inconnu"
+        var noMerchant = exact; noMerchant.merchant = "  "
+        var noKind = exact; noKind.kind = "inconnu"
+        let proposals = LocalAI.proposals([exact, noDate, noAmount, noMerchant, noKind], source: source, account: UUID(), ledger: Ledger())
+        XCTAssertEqual(proposals.count, 1)
+        XCTAssertFalse(proposals[0].requiresSourceConfirmation)
+    }
     func testContributionIsExcludedFromPerformance() {
         var data = Ledger(); let a = Account(name: "PEA", created: Date().addingMonths(-2), spaceID: data.spaces[0].id); data.accounts = [a]
         data.balances = [Balance(accountID: a.id, month: Date().addingMonths(-1).month, cents: 100000), Balance(accountID: a.id, month: Date().month, cents: 115000, contribution: 10000)]

@@ -44,7 +44,9 @@ struct ImportPlan: Identifiable, Sendable {
     var canExtract: Bool { accountID != nil && (!source.isEmpty || (engine == .deepseek && photo != nil && usePhotoForDeepSeek)) }
     var canValidate: Bool {
         let selected = candidates.filter { $0.selected && !$0.duplicate }
-        return !busy && reviewed && !selected.isEmpty && selected.allSatisfy { !$0.requiresImageConfirmation || $0.imageConfirmed }
+        return !busy && reviewed && !selected.isEmpty && selected.allSatisfy {
+            (!$0.requiresImageConfirmation || $0.imageConfirmed) && (!$0.requiresSourceConfirmation || $0.sourceConfirmed)
+        }
     }
     func candidateValue<Value>(_ id: UUID, _ keyPath: WritableKeyPath<ImportCandidate, Value>, fallback: Value) -> Value {
         candidates.first(where: { $0.id == id })?[keyPath: keyPath] ?? fallback
@@ -53,6 +55,7 @@ struct ImportPlan: Identifiable, Sendable {
         guard let index = candidates.firstIndex(where: { $0.id == id }) else { return }
         candidates[index][keyPath: keyPath] = value
         if candidates[index].requiresImageConfirmation && (keyPath as AnyKeyPath) != (\ImportCandidate.imageConfirmed as AnyKeyPath) { candidates[index].imageConfirmed = false }
+        if candidates[index].requiresSourceConfirmation && (keyPath as AnyKeyPath) != (\ImportCandidate.sourceConfirmed as AnyKeyPath) { candidates[index].sourceConfirmed = false }
         reviewed = false
     }
 
@@ -122,11 +125,12 @@ struct ImportPlan: Identifiable, Sendable {
                 if let configuration = plan.configuration { extracted = try await ExternalAI.extract(configuration: configuration, text: batch) }
                 else { extracted = try await LocalAI.extract(batch) }
                 try Task.checkCancellation()
-                let verified = LocalAI.verified(extracted, source: batch, account: plan.accountID, ledger: ledger).filter { plan.text.contains($0.entry.label) }
-                rejected += extracted.count - verified.count; proposals.append(contentsOf: verified)
+                let batchProposals = LocalAI.proposals(extracted, source: batch, account: plan.accountID, ledger: ledger)
+                rejected += extracted.count - batchProposals.count; proposals.append(contentsOf: batchProposals)
             }
             candidates = ImportService.markDuplicates(proposals, existing: ledger.entries)
-            notice = "\(candidates.count) propositions ; \(rejected) sans preuve textuelle exacte écartées. Vérifiez dates, signes, montants et sous-totaux avec le document original. Rien n’est enregistré avant votre validation."
+            let uncertain = candidates.filter { $0.requiresSourceConfirmation && !$0.duplicate }.count
+            notice = "\(candidates.count) propositions, dont \(uncertain) incertaines à confirmer individuellement ; \(rejected) incomplètes ou illisibles écartées. L’absence de preuve OCR exacte ne masque plus les propositions. Vérifiez les valeurs avec le document original : l’IA peut se tromper. Rien n’est enregistré avant votre validation."
         } catch is CancellationError { notice = "Analyse annulée. Aucun résultat partiel enregistré." }
         catch { notice = "Analyse interrompue : \(error.localizedDescription) Aucun résultat partiel ajouté. Les règles et la saisie manuelle restent disponibles." }
     }
@@ -134,6 +138,7 @@ struct ImportPlan: Identifiable, Sendable {
     func categorize(_ ledger: Ledger) async {
         guard !busy else { return }
         busy = true; reviewed = false; defer { busy = false }
+        for i in candidates.indices { candidates[i].sourceConfirmed = false; candidates[i].imageConfirmed = false }
         do {
             guard LocalAI.available else { throw AppError.invalid(AppleIntelligenceState.current().description) }
             let ids = candidates.filter { !$0.duplicate }.map(\.id)

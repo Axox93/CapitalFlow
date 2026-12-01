@@ -16,7 +16,11 @@ Pour installer sur iPhone, sélectionnez votre équipe dans Signing & Capabiliti
 
 GitHub Actions génère le projet, compile pour iPhone, prépare l’IPA non signé et lance les tests unitaires et les tests d’interface sur simulateur. Les journaux, résultats XCTest, captures et l’application sont conservés comme artefacts.
 
-## Nouveautés 1.2.0
+## Nouveautés 1.2.1
+
+- Les propositions interprétables issues d’Apple Intelligence et des autres moteurs texte ne sont plus écartées uniquement parce que leur extrait diffère du texte OCR. Elles apparaissent comme incertaines, avec correction du commerçant, de la date, du montant, du type et de la catégorie, puis confirmation individuelle obligatoire sur le document original. Les champs absents ou illisibles ne sont pas complétés automatiquement. L’IA peut se tromper : une confirmation humaine ne constitue pas une preuve automatique.
+
+## Historique 1.2.0
 
 - Validation d’un import et apprentissage des catégories dans une unique sauvegarde SwiftData. L’application n’effectue plus une sauvegarde et un rafraîchissement widget par commerçant. Les contrôles de l’aperçu utilisent des identifiants stables et ignorent les callbacks tardifs après son effacement ; une confirmation reste affichée après enregistrement au lieu de fermer l’écran.
 - Mémoire locale des commerçants : vos catégories confirmées sont réutilisées malgré les variantes de libellé, par exemple `CB CARREFOUR PARIS` et `CARREFOUR CITY LYON`, ou `ALIEXPRESS.COM`. Aucune catégorie n’est imposée par le nom de marque : elle vient de votre choix. Les règles ambiguës ne sont pas appliquées automatiquement. L’écran Réglages → Commerçants mémorisés permet de modifier ou d’oublier les associations.

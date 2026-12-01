@@ -127,6 +127,16 @@ struct ImportView: View {
                         DatePicker("Date de l’opération", selection: candidateBinding(candidate.id, \.entry.date, fallback: candidate.entry.date), displayedComponents: .date).disabled(model.busy)
                         Toggle("J’ai vérifié cette opération sur l’image", isOn: candidateBinding(candidate.id, \.imageConfirmed, fallback: candidate.imageConfirmed)).disabled(model.busy)
                     }
+                    if candidate.requiresSourceConfirmation && !candidate.duplicate {
+                        Label("Proposition incertaine : preuve textuelle exacte absente", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                        Text("L’IA a proposé ces valeurs sans pouvoir les retrouver exactement dans le texte OCR. Comparez-les à la photo ou au document, corrigez-les ou désélectionnez cette opération.").font(.caption)
+                        TextField("Commerçant à vérifier", text: candidateBinding(candidate.id, \.entry.merchant, fallback: candidate.entry.merchant)).disabled(model.busy)
+                        DatePicker("Date à vérifier", selection: candidateBinding(candidate.id, \.entry.date, fallback: candidate.entry.date), displayedComponents: .date).disabled(model.busy)
+                        NavigationLink("Corriger le montant") {
+                            ImportAmountEditor(cents: candidateBinding(candidate.id, \.entry.cents, fallback: candidate.entry.cents))
+                        }.disabled(model.busy)
+                        Toggle("J’ai vérifié cette proposition sur le document original", isOn: candidateBinding(candidate.id, \.sourceConfirmed, fallback: candidate.sourceConfirmed)).disabled(model.busy).accessibilityIdentifier("import.confirmUncertain")
+                    }
                     if candidate.duplicate { Label("Doublon exclu", systemImage: "doc.on.doc").foregroundStyle(.orange) }
                     else { Label("Vérifiez date, montant, signe et catégorie", systemImage: "checklist").font(.caption).foregroundStyle(.secondary) }
                     DisclosureGroup("Texte source") { Text(candidate.entry.label).font(.caption).textSelection(.enabled) }
@@ -167,6 +177,21 @@ struct ImportView: View {
             if plan.engine.external { approval = plan }
             else { operation = Task { await model.extract(plan, ledger: store.ledger) } }
         } catch { model.notice = error.localizedDescription }
+    }
+}
+
+private struct ImportAmountEditor: View {
+    @Binding var cents: Int64
+    @State private var amount = ""
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        Form {
+            AmountField(title: "Montant positif (€)", text: $amount)
+            Button("Appliquer le montant") {
+                if let value = Money.parse(amount), value > 0 { cents = value; dismiss() }
+            }.disabled((Money.parse(amount) ?? 0) <= 0)
+        }.navigationTitle("Vérifier le montant")
+            .onAppear { amount = NSDecimalNumber(decimal: Decimal(cents) / 100).stringValue }
     }
 }
 
