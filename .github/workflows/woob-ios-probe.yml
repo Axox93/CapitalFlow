@@ -29,8 +29,9 @@ jobs:
           cp -R "$RUNNER_TEMP/woob/modules/boursorama" src/woobtest/bank_modules/
           cp "$RUNNER_TEMP/woob/COPYING.LESSER" src/woobtest/bank_modules/ || true
           python -m compileall -q src
-          python -m pip install woob==3.7
-          PYTHONPATH=src python -c 'from pathlib import Path; from woob.core.woob import WoobBase; root = Path("src/woobtest/bank_modules").resolve(); module = WoobBase(modules_path=str(root)).modules_loader.get_or_load_module("boursorama"); assert callable(module.klass.iter_accounts); assert callable(module.klass.iter_history)'
+          python -m venv "$RUNNER_TEMP/woob-check"
+          "$RUNNER_TEMP/woob-check/bin/python" -m pip install woob==3.7
+          PYTHONPATH=src "$RUNNER_TEMP/woob-check/bin/python" -c 'from pathlib import Path; from woob.core.woob import WoobBase; root = Path("src/woobtest/bank_modules").resolve(); module = WoobBase(modules_path=str(root)).modules_loader.get_or_load_module("boursorama"); assert callable(module.klass.iter_accounts); assert callable(module.klass.iter_history)'
       - name: Résoudre les dépendances iOS et générer Xcode
         working-directory: experiments/woob-ios
         run: briefcase create iOS --no-input
