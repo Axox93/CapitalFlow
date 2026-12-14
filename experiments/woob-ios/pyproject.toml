@@ -1,0 +1,14 @@
+[tool.briefcase]
+project_name = "CapitalFlow Woob Test"
+bundle = "fr.capitalflow"
+version = "0.1.0"
+author = "CapitalFlow"
+
+[tool.briefcase.app.woobtest]
+formal_name = "CapitalFlow Woob Test"
+description = "Vérification locale du connecteur BoursoBank"
+sources = ["src/woobtest"]
+requires = ["woob==3.7"]
+
+[tool.briefcase.app.woobtest.iOS]
+requires = ["toga-iOS>=0.5,<0.6"]

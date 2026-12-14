@@ -1,0 +1,45 @@
+name: Prototype Woob iOS
+on:
+  push:
+    branches: [experiment/woob-ios]
+    paths:
+      - 'experiments/woob-ios/**'
+      - '.github/workflows/woob-ios-probe.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 18
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Préparer le prototype
+        working-directory: experiments/woob-ios
+        run: |
+          python -m pip install briefcase==0.4.4
+          git clone --depth 1 --branch 3.7 https://gitlab.com/woob/woob.git "$RUNNER_TEMP/woob"
+          mkdir -p src/woobtest/bank_modules
+          cp -R "$RUNNER_TEMP/woob/modules/boursorama" src/woobtest/bank_modules/
+          cp "$RUNNER_TEMP/woob/COPYING.LESSER" src/woobtest/bank_modules/ || true
+          python -m compileall -q src
+      - name: Résoudre les dépendances iOS et générer Xcode
+        working-directory: experiments/woob-ios
+        run: briefcase create iOS --no-input
+      - name: Construire l’IPA de test non signé
+        working-directory: experiments/woob-ios
+        run: |
+          PROJECT=$(find build -name '*.xcodeproj' -print -quit)
+          test -n "$PROJECT"
+          xcodebuild -project "$PROJECT" -target "$(basename "$PROJECT" .xcodeproj)" -configuration Release -sdk iphoneos CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/woob-ios-build" CODE_SIGNING_ALLOWED=NO build
+          mkdir Payload
+          cp -R "$RUNNER_TEMP/woob-ios-build/"*.app Payload/
+          zip -qry CapitalFlow-Woob-test-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v5
+        with:
+          name: CapitalFlow-Woob-test
+          path: experiments/woob-ios/CapitalFlow-Woob-test-unsigned.ipa
