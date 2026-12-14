@@ -33,9 +33,9 @@ jobs:
       - name: Construire l’IPA de test non signé
         working-directory: experiments/woob-ios
         run: |
-          PROJECT=$(find build -name '*.xcodeproj' -print -quit)
+          PROJECT=$(find build/woobtest/ios/xcode -maxdepth 1 -name '*.xcodeproj' -print -quit)
           test -n "$PROJECT"
-          xcodebuild -project "$PROJECT" -target "$(basename "$PROJECT" .xcodeproj)" -configuration Release -sdk iphoneos CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/woob-ios-build" CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project "$PROJECT" -target "$(basename "$PROJECT" .xcodeproj)" -configuration Release -sdk iphoneos CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/woob-ios-build" CODE_SIGNING_ALLOWED=NO EXPANDED_CODE_SIGN_IDENTITY=- build
           mkdir Payload
           cp -R "$RUNNER_TEMP/woob-ios-build/"*.app Payload/
           zip -qry CapitalFlow-Woob-test-unsigned.ipa Payload
