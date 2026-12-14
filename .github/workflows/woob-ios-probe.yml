@@ -22,11 +22,15 @@ jobs:
         working-directory: experiments/woob-ios
         run: |
           python -m pip install briefcase==0.4.4
-          git clone --depth 1 --branch 3.7 https://gitlab.com/woob/woob.git "$RUNNER_TEMP/woob"
+          git init "$RUNNER_TEMP/woob"
+          git -C "$RUNNER_TEMP/woob" fetch --depth 1 https://gitlab.com/woob/woob.git 45672f722f38be718f3637030734c6a18638dd86
+          git -C "$RUNNER_TEMP/woob" checkout --detach FETCH_HEAD
           mkdir -p src/woobtest/bank_modules
           cp -R "$RUNNER_TEMP/woob/modules/boursorama" src/woobtest/bank_modules/
           cp "$RUNNER_TEMP/woob/COPYING.LESSER" src/woobtest/bank_modules/ || true
           python -m compileall -q src
+          python -m pip install woob==3.7
+          PYTHONPATH=src python -c 'from pathlib import Path; from woob.core.woob import WoobBase; root = Path("src/woobtest/bank_modules").resolve(); module = WoobBase(modules_path=str(root)).modules_loader.get_or_load_module("boursorama"); assert callable(module.klass.iter_accounts); assert callable(module.klass.iter_history)'
       - name: Résoudre les dépendances iOS et générer Xcode
         working-directory: experiments/woob-ios
         run: briefcase create iOS --no-input

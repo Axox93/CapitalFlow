@@ -1,8 +1,10 @@
 import json
+import traceback
 from itertools import islice
 from pathlib import Path
 
 from woob.capabilities.base import empty
+from woob.browser.pages import FormNotFound
 from woob.core.woob import WoobBase
 from woob.exceptions import AppValidation, BrowserIncorrectPassword, SentOTPQuestion
 
@@ -70,6 +72,17 @@ def dispatch(request):
         return {"error": "Ouvrez BoursoBank pour traiter cette demande de sécurité."}
     except BrowserIncorrectPassword:
         return {"error": "Connexion refusée. Vérifiez vos identifiants dans BoursoBank."}
+    except FormNotFound as error:
+        frames = traceback.extract_tb(error.__traceback__)
+        location = next(
+            (f"{Path(frame.filename).name}:{frame.lineno}"
+             for frame in reversed(frames) if Path(frame.filename).parent.name == "boursorama"),
+            "formulaire bancaire",
+        )
+        return {"error": (
+            "Woob ne retrouve pas le formulaire attendu. Vérifiez dans l’app BoursoBank si une "
+            f"action est demandée. Si cela persiste, communiquez ce repère : {location}."
+        )}
     except Exception as error:
         return {"error": f"Lecture BoursoBank interrompue ({type(error).__name__})."}
 
