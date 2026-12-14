@@ -10,7 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-26-intel
-    timeout-minutes: 18
+    timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     steps:
@@ -41,8 +41,11 @@ jobs:
           zip -qry CapitalFlow-Woob-test-unsigned.ipa Payload
       - name: Compiler CapitalFlow et embarquer Woob
         run: |
-          brew install xcodegen
-          xcodegen generate
+          curl --fail --location --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip --output "$RUNNER_TEMP/xcodegen.zip"
+          ditto -x -k "$RUNNER_TEMP/xcodegen.zip" "$RUNNER_TEMP/xcodegen"
+          XCODEGEN=$(find "$RUNNER_TEMP/xcodegen" -type f -name xcodegen -print -quit)
+          test -x "$XCODEGEN"
+          "$XCODEGEN" generate
           xcodebuild -project CapitalFlow.xcodeproj -scheme CapitalFlow -destination 'generic/platform=iOS' -configuration Release -derivedDataPath "$RUNNER_TEMP/capitalflow" CODE_SIGNING_ALLOWED=NO build
           APP="$RUNNER_TEMP/capitalflow/Build/Products/Release-iphoneos/CapitalFlow.app"
           RUNTIME="$RUNNER_TEMP/woob-ios-build/CapitalFlow Woob Test.app"
