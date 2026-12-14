@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 18
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
@@ -35,7 +35,7 @@ jobs:
         run: |
           PROJECT=$(find build/woobtest/ios/xcode -maxdepth 1 -name '*.xcodeproj' -print -quit)
           test -n "$PROJECT"
-          xcodebuild -project "$PROJECT" -target "$(basename "$PROJECT" .xcodeproj)" -configuration Release -sdk iphoneos CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/woob-ios-build" CODE_SIGNING_ALLOWED=NO EXPANDED_CODE_SIGN_IDENTITY=- build
+          xcodebuild -project "$PROJECT" -target "$(basename "$PROJECT" .xcodeproj)" -configuration Release -sdk iphoneos ARCHS=arm64 CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/woob-ios-build" CODE_SIGNING_ALLOWED=NO EXPANDED_CODE_SIGN_IDENTITY=- build
           mkdir Payload
           cp -R "$RUNNER_TEMP/woob-ios-build/"*.app Payload/
           zip -qry CapitalFlow-Woob-test-unsigned.ipa Payload
