@@ -3,6 +3,8 @@ project_name = "CapitalFlow Woob Test"
 bundle = "fr.capitalflow"
 version = "0.1.0"
 author = "CapitalFlow"
+license = "LicenseRef-UnknownLicense"
+license_files = []
 
 [tool.briefcase.app.woobtest]
 formal_name = "CapitalFlow Woob Test"
