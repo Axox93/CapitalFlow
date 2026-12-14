@@ -9,6 +9,9 @@ struct AccountsView: View {
             Section {
                 HStack { Text("Mes comptes"); Spacer(); Text(store.money(store.gross)).bold() }
                 Toggle("Afficher les archives", isOn: $archives)
+                if BankRuntime.available {
+                    NavigationLink("Connecter BoursoBank") { BoursoBankView() }
+                }
             }
             ForEach(store.ledger.accounts.filter { (store.spaceID == nil || $0.spaceID == store.spaceID) && ($0.archived == archives) }) { a in
                 NavigationLink { AccountDetail(id: a.id) } label: { AccountRow(account: a) }

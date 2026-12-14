@@ -39,7 +39,26 @@ jobs:
           mkdir Payload
           cp -R "$RUNNER_TEMP/woob-ios-build/"*.app Payload/
           zip -qry CapitalFlow-Woob-test-unsigned.ipa Payload
+      - name: Compiler CapitalFlow et embarquer Woob
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project CapitalFlow.xcodeproj -scheme CapitalFlow -destination 'generic/platform=iOS' -configuration Release -derivedDataPath "$RUNNER_TEMP/capitalflow" CODE_SIGNING_ALLOWED=NO build
+          APP="$RUNNER_TEMP/capitalflow/Build/Products/Release-iphoneos/CapitalFlow.app"
+          RUNTIME="$RUNNER_TEMP/woob-ios-build/CapitalFlow Woob Test.app"
+          test -f "$RUNTIME/Frameworks/Python.framework/Python"
+          mkdir -p "$APP/Frameworks" "$APP/app/woobtest"
+          ditto "$RUNTIME/Frameworks" "$APP/Frameworks"
+          ditto "$RUNTIME/python" "$APP/python"
+          ditto "$RUNTIME/app_packages" "$APP/app_packages"
+          ditto "$RUNTIME/app/woobtest/bank_modules" "$APP/app/woobtest/bank_modules"
+          cp "$RUNTIME/app/woobtest/capitalflow_bridge.py" "$APP/app/woobtest/"
+          mkdir -p "$RUNNER_TEMP/capitalflow-package/Payload"
+          ditto "$APP" "$RUNNER_TEMP/capitalflow-package/Payload/CapitalFlow.app"
+          cd "$RUNNER_TEMP/capitalflow-package"
+          zip -qry CapitalFlow-BoursoBank-test-unsigned.ipa Payload
+          shasum -a 256 CapitalFlow-BoursoBank-test-unsigned.ipa > CapitalFlow-BoursoBank-test-unsigned.ipa.sha256
       - uses: actions/upload-artifact@v5
         with:
-          name: CapitalFlow-Woob-test
-          path: experiments/woob-ios/CapitalFlow-Woob-test-unsigned.ipa
+          name: CapitalFlow-BoursoBank-test
+          path: ${{ runner.temp }}/capitalflow-package/CapitalFlow-BoursoBank-test-unsigned.ipa*

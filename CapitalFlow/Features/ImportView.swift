@@ -15,6 +15,14 @@ struct ImportView: View {
     @State private var photoReview = false
     @State private var savedConfirmation = false
     @FocusState private var sourceFocused: Bool
+    private let bankCSV: String?
+
+    init(bankCSV: String? = nil, bankAccountID: UUID? = nil) {
+        self.bankCSV = bankCSV
+        let initial = ImportViewModel()
+        initial.accountID = bankAccountID
+        _model = State(initialValue: initial)
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -29,7 +37,16 @@ struct ImportView: View {
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Terminer la saisie") { sourceFocused = false }.accessibilityIdentifier("import.finishEditing") }
             }
             .presentationDragIndicator(.visible).interactiveDismissDisabled(model.busy)
-            .onAppear { if model.accountID == nil { model.accountID = store.accounts.first?.id }; appleReady = LocalAI.available }
+            .onAppear {
+                if model.accountID == nil { model.accountID = store.accounts.first?.id }
+                if let bankCSV, model.filename.isEmpty {
+                    model.filename = "BoursoBank"
+                    model.source = bankCSV
+                    model.isCSV = true
+                    model.prepare(store.ledger)
+                }
+                appleReady = LocalAI.available
+            }
             .onChange(of: store.accounts.count) { _, _ in if model.accountID == nil { model.accountID = store.accounts.first?.id } }
             .onChange(of: model.accountID) { _, _ in model.candidates = []; model.reviewed = false }
             .onChange(of: scenePhase) { _, phase in if phase == .active { appleReady = LocalAI.available } }
