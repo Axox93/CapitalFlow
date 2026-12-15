@@ -4,6 +4,7 @@ struct AccountsView: View {
     @Environment(Store.self) private var store
     @State private var adding = false
     @State private var archives = false
+    @State private var revolutImport = false
     var body: some View {
         List {
             Section {
@@ -11,13 +12,19 @@ struct AccountsView: View {
                 Toggle("Afficher les archives", isOn: $archives)
                 if BankRuntime.available {
                     NavigationLink("Connecter BoursoBank") { BoursoBankView() }
+                    NavigationLink("Connecter Fortuneo") { BoursoBankView(bank: "fortuneo", bankName: "Fortuneo") }
+                    NavigationLink("Connecter Hello bank!") { BoursoBankView(bank: "hellobank", bankName: "Hello bank!") }
                 }
+                Button("Importer un relevé Revolut", systemImage: "doc.badge.plus") { revolutImport = true }
             }
             ForEach(store.ledger.accounts.filter { (store.spaceID == nil || $0.spaceID == store.spaceID) && ($0.archived == archives) }) { a in
                 NavigationLink { AccountDetail(id: a.id) } label: { AccountRow(account: a) }
             }
             Section { Button("Ajouter un compte", systemImage: "plus.circle.fill") { adding = true }; NavigationLink("Mise à jour mensuelle") { MonthlyView() } }
         }.navigationTitle("Comptes").sheet(isPresented: $adding) { NavigationStack { AccountEditor() } }
+            .sheet(isPresented: $revolutImport) {
+                NavigationStack { ImportView(bankAccountID: store.accounts.first { $0.bank.normalized == "revolut" }?.id, bankImportName: "Revolut") }
+            }
     }
 }
 struct AccountRow: View {

@@ -91,6 +91,12 @@ struct SettingsView: View {
                 store.setDemo(false)
                 if store.update({ $0 = Ledger() }) {
                     for e in Engine.allCases { try? Keychain.write("", name: e.rawValue) }
+                    for bank in ["boursorama", "fortuneo", "hellobank"] {
+                        try? Keychain.write("", name: SavedBankLogin.key(bank))
+                        if BankRuntime.available {
+                            Task { _ = try? await BankRuntime.shared.request(BankRequest(action: "reset", bank: bank)) }
+                        }
+                    }
                     UNUserNotificationCenter.current().removeAllPendingNotificationRequests(); UNUserNotificationCenter.current().removeAllDeliveredNotifications()
                     store.spaceID = nil; notice = "Données locales effacées. Supprimez séparément vos exports et sauvegardes éventuels."
                 }

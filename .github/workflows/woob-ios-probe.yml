@@ -26,12 +26,16 @@ jobs:
           git -C "$RUNNER_TEMP/woob" fetch --depth 1 https://gitlab.com/woob/woob.git 45672f722f38be718f3637030734c6a18638dd86
           git -C "$RUNNER_TEMP/woob" checkout --detach FETCH_HEAD
           mkdir -p src/woobtest/bank_modules
-          cp -R "$RUNNER_TEMP/woob/modules/boursorama" src/woobtest/bank_modules/
+          for module in boursorama fortuneo hellobank bnp bnporc linebourse; do
+            if [ -d "$RUNNER_TEMP/woob/modules/$module" ]; then
+              cp -R "$RUNNER_TEMP/woob/modules/$module" src/woobtest/bank_modules/
+            fi
+          done
           cp "$RUNNER_TEMP/woob/COPYING.LESSER" src/woobtest/bank_modules/ || true
           python -m compileall -q src
           python -m venv "$RUNNER_TEMP/woob-check"
           "$RUNNER_TEMP/woob-check/bin/python" -m pip install woob==3.7
-          PYTHONPATH=src "$RUNNER_TEMP/woob-check/bin/python" -c 'from pathlib import Path; from woob.core.woob import WoobBase; root = Path("src/woobtest/bank_modules").resolve(); module = WoobBase(modules_path=str(root)).modules_loader.get_or_load_module("boursorama"); assert callable(module.klass.iter_accounts); assert callable(module.klass.iter_history)'
+          PYTHONPATH=src "$RUNNER_TEMP/woob-check/bin/python" -c 'from pathlib import Path; from woob.core.woob import WoobBase; root = Path("src/woobtest/bank_modules").resolve(); loader = WoobBase(modules_path=str(root)).modules_loader; modules = [loader.get_or_load_module(name) for name in ("boursorama", "fortuneo", "hellobank")]; assert all(callable(m.klass.iter_accounts) and callable(m.klass.iter_history) for m in modules)'
       - name: Résoudre les dépendances iOS et générer Xcode
         working-directory: experiments/woob-ios
         run: briefcase create iOS --no-input

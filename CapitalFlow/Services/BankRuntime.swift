@@ -7,6 +7,23 @@ struct BankRequest: Encodable, Sendable {
     var password: String? = nil
     var index: Int? = nil
     var code: String? = nil
+    var month: String? = nil
+    var bank = "boursorama"
+}
+
+struct SavedBankLogin: Codable {
+    static func key(_ bank: String) -> String { "bank.credentials." + bank }
+    let login: String
+    let password: String
+
+    static func load(_ bank: String) -> Self? {
+        try? JSONDecoder().decode(Self.self, from: Data(Keychain.read(key(bank)).utf8))
+    }
+
+    func save(_ bank: String) throws {
+        let data = try JSONEncoder().encode(self)
+        try Keychain.write(String(decoding: data, as: UTF8.self), name: Self.key(bank))
+    }
 }
 
 struct BankReply: Decodable, Sendable {
@@ -26,6 +43,7 @@ struct BankReply: Decodable, Sendable {
     let transactions: [Operation]?
     let challenge: String?
     let error: String?
+    let historyLimited: Bool?
 }
 
 final class BankRuntime: @unchecked Sendable {

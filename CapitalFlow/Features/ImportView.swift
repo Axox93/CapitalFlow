@@ -16,9 +16,11 @@ struct ImportView: View {
     @State private var savedConfirmation = false
     @FocusState private var sourceFocused: Bool
     private let bankCSV: String?
+    private let bankImportName: String?
 
-    init(bankCSV: String? = nil, bankAccountID: UUID? = nil) {
+    init(bankCSV: String? = nil, bankAccountID: UUID? = nil, bankImportName: String? = nil) {
         self.bankCSV = bankCSV
+        self.bankImportName = bankImportName
         let initial = ImportViewModel()
         initial.accountID = bankAccountID
         _model = State(initialValue: initial)
@@ -40,7 +42,7 @@ struct ImportView: View {
             .onAppear {
                 if model.accountID == nil { model.accountID = store.accounts.first?.id }
                 if let bankCSV, model.filename.isEmpty {
-                    model.filename = "BoursoBank"
+                    model.filename = bankImportName ?? "Import bancaire"
                     model.source = bankCSV
                     model.isCSV = true
                     model.prepare(store.ledger)
@@ -85,6 +87,9 @@ struct ImportView: View {
     private var documentSection: some View {
         @Bindable var model = model
         return Section("Document") {
+            if bankImportName == "Revolut" {
+                Text("Dans Revolut, générez le relevé PDF pour la devise et la période souhaitées, puis choisissez-le ici.").font(.caption)
+            }
             if store.accounts.isEmpty {
                 Text("Créez d’abord le compte bancaire auquel rattacher les transactions.")
                 Button("Ajouter un compte", systemImage: "plus.circle") { addingAccount = true }.accessibilityIdentifier("import.addAccount")
