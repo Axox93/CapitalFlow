@@ -1,8 +1,13 @@
 import SwiftUI
 
 struct BoursoBankView: View {
-    var bank = "boursorama"
-    var bankName = "BoursoBank"
+    let bank: String
+    let bankName: String
+
+    init(bank: String = "boursorama", bankName: String = "BoursoBank") {
+        self.bank = bank
+        self.bankName = bankName
+    }
     @State private var remember = false
     @State private var pendingLogin: SavedBankLogin?
     @State private var month = Date().month
