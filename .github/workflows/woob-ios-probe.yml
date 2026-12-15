@@ -4,6 +4,8 @@ on:
     branches: [experiment/woob-ios]
     paths:
       - 'experiments/woob-ios/**'
+      - 'CapitalFlow/**'
+      - 'project.yml'
       - '.github/workflows/woob-ios-probe.yml'
 permissions:
   contents: read
